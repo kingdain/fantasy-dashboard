@@ -166,19 +166,21 @@ let playerCache=null,playerCacheAt=0,statsCache=null,statsAt=0,statsWeek=null;
 let projCache=null,projAt=0,projWeek=null,espnCache=null,espnAt=0,espnWeek=null;
 /* Sleeper's own projections (the same numbers the Sleeper app shows). The api.sleeper.com list also carries
    each player's current injury status, which is fresher than the once-every-6-hours player list. */
+/* fetch with a time limit, so a slow feed can't hold up the page */
+const tfetch=(u,ms)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||8000);return fetch(u,{cache:'no-store',signal:c.signal}).then(r=>r.ok?r.json():null).catch(()=>null).finally(()=>clearTimeout(t))};
 const PPOS=['QB','RB','WR','TE','K','DEF','DL','LB','DB'];
 async function getProj(season,week){
   const q=PPOS.map(p=>'position[]='+p).join('&');
-  const list=await fetch('https://api.sleeper.com/projections/nfl/'+season+'/'+week+'?season_type=regular&'+q,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+  const list=await tfetch('https://api.sleeper.com/projections/nfl/'+season+'/'+week+'?season_type=regular&'+q,10000);
   if(Array.isArray(list)&&list.length){const pr={},inj={};for(const x of list){if(!x||x.player_id==null)continue;const id=String(x.player_id);pr[id]=x.stats||{};if(x.player&&typeof x.player==='object')inj[id]=x.player.injury_status||null}return{pr,inj}}
-  const obj=await fetch(API+'/projections/nfl/regular/'+season+'/'+week,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+  const obj=await tfetch(API+'/projections/nfl/regular/'+season+'/'+week,10000);
   if(obj&&typeof obj==='object'&&!Array.isArray(obj))return{pr:obj,inj:null};
   return null;
 }
 /* ESPN's scoreboard: opponent, kickoff time and live game clock for each NFL team this week. */
 const ESPN_FIX={WSH:'WAS'};
 async function getEspn(season,week){
-  const j=await fetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates='+season+'&seasontype=2&week='+week,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+  const j=await tfetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates='+season+'&seasontype=2&week='+week,8000);
   if(!j||!Array.isArray(j.events))return null;
   const g={},ab=t=>{const a=t&&t.team&&t.team.abbreviation;return ESPN_FIX[a]||a};
   for(const ev of j.events){
@@ -211,7 +213,7 @@ async function loadLive(name){
       const pc={};for(const id in raw){const p=raw[id];pc[id]={n:p.full_name||((p.first_name||'')+' '+(p.last_name||'')).trim()||id,p:p.position,t:p.team,inj:p.injury_status}}
       playerCache=pc;playerCacheAt=Date.now();
     }
-    const sch=await fetch('https://api.sleeper.com/schedule/nfl/regular/'+st.season).then(r=>r.json()).catch(()=>[]);
+    const sch=(await tfetch('https://api.sleeper.com/schedule/nfl/regular/'+st.season,8000))||[];
     const tr=async k=>((await fetch(API+'/players/nfl/trending/'+k+'?lookback_hours=24&limit=25').then(r=>r.json()).catch(()=>[]))||[]).map(x=>[String(x.player_id),x.count]);
     const trending={adds:await tr('add'),drops:await tr('drop')};
     const wk=(sch||[]).filter(g=>+g.week===+week);
