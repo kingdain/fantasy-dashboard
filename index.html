@@ -316,15 +316,17 @@ function played(g){if(!g||!g.period)return .5;if(g.period>4)return 1;return Math
    points so far, plus the share of the game left times what's left of the pregame projection
    after taking off the points so far scaled by the share of the game played. */
 /* Ball spot as yards from this player's own team's goal line (0) to the other team's (100). */
-function field(x,team){
-  if(!x)return null;const y=x.side?(x.side===team?x.n:100-x.n):50;
-  return{y,us:x.poss===team,poss:x.poss,logo:x.logo||'',rz:x.rz,txt:x.txt||(x.side?x.side+' '+x.n:'Midfield')}
+/* The RZ tag follows the player: offense (and kickers) when their own team is inside the other team's 20; defense and IDP players when the other team is inside their 20, since that's when they're defending it. */
+const DEFPOS=new Set(['DEF','DL','LB','DB','DE','DT','CB','S','IDP']);
+function field(x,team,pos){
+  if(!x)return null;const y=x.side?(x.side===team?x.n:100-x.n):50,us=x.poss===team;
+  return{y,us,poss:x.poss,logo:x.logo||'',rz:!!x.rz&&(DEFPOS.has(pos)?!us:us),rzAny:!!x.rz,txt:x.txt||(x.side?x.side+' '+x.n:'Midfield')}
 }
 /* ESPN's full-size logo, with a small copy from ESPN's image resizer tried first to keep the page light on a phone. */
 function smallLogo(u){const m=/^https:\/\/a\.espncdn\.com(\/i\/teamlogos\/nfl\/500\/[a-z]+\.png)$/i.exec(u);return m?'https://a.espncdn.com/combiner/i?img='+m[1]+'&h=48&w=48':u}
 function fieldHtml(f){
   if(!f)return'';const a=f.us?0:f.y,w=f.us?f.y:100-f.y;
-  const lab=f.poss+' ball, '+f.txt+(f.rz?', red zone':'');
+  const lab=f.poss+' ball, '+f.txt+(f.rzAny?', red zone':'');
   return'<div class="fld'+(f.us?' us':'')+(f.rz?' rzn':'')+'" role="img" aria-label="'+esc(lab)+'"><b style="left:'+a+'%;width:'+w+'%"></b>'+(f.logo?'<i class="lg" style="left:'+f.y+'%"><img src="'+esc(smallLogo(f.logo))+'"'+(smallLogo(f.logo)!==f.logo?' data-o="'+esc(f.logo)+'"':'')+' alt="" decoding="async" onerror="if(this.dataset.o){this.src=this.dataset.o;this.dataset.o=\'\'}else{this.parentNode.className=\'\';this.remove()}"></i>':'<i style="left:'+f.y+'%"></i>')+'</div><small class="fs">'+esc((f.logo?'':f.poss+' ball · ')+f.txt)+'</small>'
 }
 function liveProj(pts,pr,e){const rem=1-e;return pts+rem*Math.max(0,pr-e*pts)}
@@ -333,7 +335,7 @@ let DETAILS=[];
 function showPlayer(c){
   const info=[c.pos,[c.t,c.opp].filter(Boolean).join(' '),c.st].filter(Boolean).join(' · ');
   let h='<h3 id="pdn">'+esc(c.full||c.n)+'</h3><p class="pdm">'+esc(info)+'</p><p class="pdt">'+f2(c.pts)+' pts</p>';
-  if(c.fld)h+='<p class="note" style="margin:-4px 0 10px">'+esc(c.fld.poss+' has the ball, '+c.fld.txt+(c.fld.rz?', inside the red zone':'')+'.')+'</p>';
+  if(c.fld)h+='<p class="note" style="margin:-4px 0 10px">'+esc(c.fld.poss+' has the ball, '+c.fld.txt+(c.fld.rzAny?', inside the red zone':'')+'.')+'</p>';
   if(c.proj!=null)h+='<p class="note" style="margin:-4px 0 10px">'+(c.live?'Live projection '+f2(c.pf)+' pts, from '+f2(c.pts)+' so far, the '+f2(c.proj)+'-point pregame projection and the time left in the game.':c.fin?'Pregame projection was '+f2(c.proj)+' pts.':'Sleeper projects '+f2(c.proj)+' pts in this league\'s scoring.')+'</p>';
   const bd=breakdown(c.sx,c.sc);
   if(!c.sx)h+='<p class="note">No stats yet. They show once this player\'s game starts.</p>';
@@ -378,7 +380,7 @@ function build(d){
     const sx=(d.stats||{})[id]||null;
     const pr=haveProj?projPts(proj[id]||null,sc):null;
     const pf=!haveProj?null:fin||bye||(p&&!p.t)?pts:live?liveProj(pts,pr||0,played(g)):(pr||0);
-    const fld=live&&p&&p.t?field(g.sit,p.t):null;
+    const fld=live&&p&&p.t?field(g.sit,p.t,p.p):null;
     return{n:short(pname(id)),full:pname(id),pos:p?p.p:'',t:p?p.t||'':'',opp:oppTxt(g),pts,st,inj,sx,sc:sc||null,live,fin,proj:pr,pf,fld,line:statLine(sx,p?p.p:(isNaN(id)?'DEF':''))};};
   const projSum=(rows,k)=>{if(!haveProj)return null;let t=0;for(const r of rows){const c=r[k];if(c&&!c.empty&&c.pf!=null)t+=c.pf}return t};
   const SL={FLEX:'FLX',SUPER_FLEX:'SF',IDP_FLEX:'IDP',REC_FLEX:'WRT',WRRB_FLEX:'W/R'};
