@@ -91,6 +91,16 @@ td small{display:block;color:var(--mut);font-size:13px;font-weight:400}
 footer{padding:22px 0 40px;color:var(--mut);font-size:14px}
 footer ul{padding-left:18px;margin:6px 0}
 .meta .stale{color:#ffb08f;font-weight:600}
+.pc[data-d]{cursor:pointer;border-radius:6px}
+.pc[data-d]:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+.pc small.sx{white-space:normal;overflow:visible;font-size:11.5px;color:var(--ink);opacity:.8}
+dialog#pd{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:18px 18px 14px;width:min(92vw,440px);max-height:85vh}
+dialog#pd::backdrop{background:rgba(0,0,0,.55)}
+#pd h3{font-size:26px}
+#pd .pdm{color:var(--mut);font-size:14px;margin:2px 0 10px}
+#pd .pdt{font:700 34px "Barlow Condensed",sans-serif;margin:0 0 8px}
+#pd td.r,#pd th.r{text-align:right;white-space:nowrap}
+#pd .x{float:right;font:600 15px Barlow,sans-serif;min-height:44px;min-width:64px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;cursor:pointer}
 .car{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 .car::-webkit-scrollbar{display:none}
 .car:focus-visible{outline:3px solid var(--acc);outline-offset:4px;border-radius:6px}
@@ -115,6 +125,7 @@ footer ul{padding-left:18px;margin:6px 0}
 <section><h2>Waiver radar</h2><div class="grid" id="radar"></div></section>
 <section><h2>Playoff picture</h2><div class="grid po" id="playoffs"></div></section>
 </main>
+<dialog id="pd" aria-labelledby="pdn"><button type="button" class="x" id="pdx">Close</button><div id="pdb"></div></dialog>
 <footer class="wrap" id="foot">
 <p>Read-only. Every fix links to that league in Sleeper.</p>
 <ul>
@@ -122,6 +133,7 @@ footer ul{padding-left:18px;margin:6px 0}
 <li>Injury status comes from Sleeper's player list. Check Sleeper before kickoff for late changes.</li>
 <li>Waiver radar uses Sleeper's top 25 trending adds and drops from the last 24 hours. Each league only shows positions it can start, so no kickers in a league without a K spot. Check the player is still free in Sleeper before you claim.</li>
 <li>When the page can reach Sleeper, it reloads your leagues every minute while it's open, and catches up as soon as you come back to it. Cards stay open or closed the way you left them.</li>
+<li>Tap any player to see the stats behind their points, scored with that league's own settings. Stats come from Sleeper's weekly stats feed.</li>
 <li>Around the league shows every other matchup this week, one per slide. Swipe or use the arrows to move between them.</li>
 <li>Clinch marks are cautious: a tie on record counts against you, since points for can still change.</li>
 </ul>
@@ -149,7 +161,9 @@ function expandSnap(s){
       matchups:L.matchups.map(([roster_id,matchup_id,points,starters,starters_points])=>({roster_id,matchup_id,points,starters:starters||[],starters_points:starters_points||[]}))}))};
 }
 
-let playerCache=null,playerCacheAt=0;
+let playerCache=null,playerCacheAt=0,statsCache=null,statsAt=0,statsWeek=null;
+/* Sleeper's weekly stats come either as an object keyed by player id or as a list of {player_id,stats}. */
+function normStats(raw){if(Array.isArray(raw)){const o={};for(const x of raw)if(x&&x.player_id)o[String(x.player_id)]=x.stats||{};return o}return raw&&typeof raw==='object'?raw:{}}
 async function loadLive(name){
   const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),12000);
   const j=u=>fetch(u,{cache:'no-store',signal:ctl.signal}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
@@ -172,11 +186,82 @@ async function loadLive(name){
     const sch=await fetch('https://api.sleeper.com/schedule/nfl/regular/'+st.season).then(r=>r.json()).catch(()=>[]);
     const tr=async k=>((await fetch(API+'/players/nfl/trending/'+k+'?lookback_hours=24&limit=25').then(r=>r.json()).catch(()=>[]))||[]).map(x=>[String(x.player_id),x.count]);
     const trending={adds:await tr('add'),drops:await tr('drop')};
+    const wk=(sch||[]).filter(g=>+g.week===+week);
+    const gameOn=!wk.length||wk.some(g=>g.status==='in_progress');
+    if(!statsCache||statsWeek!==week||Date.now()-statsAt>(gameOn?50e3:10*60e3)){
+      const raw=await fetch(API+'/stats/nfl/regular/'+st.season+'/'+week,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)
+        ||await fetch('https://api.sleeper.com/stats/nfl/'+st.season+'/'+week+'?season_type=regular',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+      if(raw){statsCache=normStats(raw);statsAt=Date.now();statsWeek=week}
+    }
     return {fetchedAt:new Date().toISOString(),username:name,userId:u.user_id,live:true,
-      trending,state:{week,season:st.season},schedule:(sch||[]).filter(g=>+g.week===+week),players:playerCache,leagues};
+      trending,stats:statsCache||{},state:{week,season:st.season},schedule:(sch||[]).filter(g=>+g.week===+week),players:playerCache,leagues};
   }finally{clearTimeout(to)}
 }
 
+/* A short stat line for a player, from Sleeper's weekly stats. */
+function statLine(s,pos){
+  if(!s)return '';
+  const n=k=>+s[k]||0,g=v=>String(Math.round(v*10)/10),out=[];
+  const td=k=>n(k)?' '+g(n(k))+' TD':'';
+  if(n('pass_att'))out.push(g(n('pass_cmp'))+'/'+g(n('pass_att'))+' '+g(n('pass_yd'))+' yd'+td('pass_td')+(n('pass_int')?' '+g(n('pass_int'))+' INT':''));
+  if(n('rush_att'))out.push(g(n('rush_att'))+' car '+g(n('rush_yd'))+' yd'+td('rush_td'));
+  if(n('rec_tgt')||n('rec'))out.push(g(n('rec'))+'/'+g(n('rec_tgt'))+' rec '+g(n('rec_yd'))+' yd'+td('rec_td'));
+  if(n('fga')||n('xpa')||n('fgm')||n('xpm'))out.push('FG '+g(n('fgm'))+'/'+g(n('fga')||n('fgm')+n('fgmiss'))+' XP '+g(n('xpm'))+'/'+g(n('xpa')||n('xpm')+n('xpmiss')));
+  const tk=n('idp_tkl_solo')+n('idp_tkl_ast')||n('idp_tkl');
+  const idp=[tk?g(tk)+' tkl':'',n('idp_sack')?g(n('idp_sack'))+' sack':'',n('idp_int')?g(n('idp_int'))+' INT':'',n('idp_pass_def')?g(n('idp_pass_def'))+' PD':'',n('idp_ff')?g(n('idp_ff'))+' FF':'',n('idp_def_td')?g(n('idp_def_td'))+' TD':''].filter(Boolean).join(' ');
+  if(idp)out.push(idp);
+  if(pos==='DEF'){const dl=[n('sack')?g(n('sack'))+' sack':'',n('int')?g(n('int'))+' INT':'',n('fum_rec')?g(n('fum_rec'))+' FR':'',n('def_td')?g(n('def_td'))+' TD':'','pts_allow' in s?g(n('pts_allow'))+' pts allowed':''].filter(Boolean).join(' ');if(dl)out.push(dl)}
+  if(n('fum_lost'))out.push(g(n('fum_lost'))+' fum lost');
+  return out.join(' · ');
+}
+const STAT_LABEL={pass_yd:'Passing yards',pass_td:'Passing TD',pass_int:'Interceptions thrown',pass_2pt:'Passing 2-pt',pass_cmp:'Completions',pass_att:'Pass attempts',pass_inc:'Incompletions',pass_sack:'Times sacked',pass_fd:'Passing first downs',
+  rush_yd:'Rushing yards',rush_td:'Rushing TD',rush_att:'Carries',rush_2pt:'Rushing 2-pt',rush_fd:'Rushing first downs',
+  rec:'Receptions',rec_yd:'Receiving yards',rec_td:'Receiving TD',rec_2pt:'Receiving 2-pt',rec_tgt:'Targets',rec_fd:'Receiving first downs',
+  fum:'Fumbles',fum_lost:'Fumbles lost',fum_rec_td:'Fumble recovery TD',
+  xpm:'Extra points made',xpmiss:'Extra points missed',fgm:'Field goals made',fgmiss:'Field goals missed',fgm_yds:'Field goal yards',
+  idp_tkl:'Tackles',idp_tkl_solo:'Solo tackles',idp_tkl_ast:'Assisted tackles',idp_tkl_loss:'Tackles for loss',idp_sack:'Sacks',idp_qb_hit:'QB hits',idp_int:'Interceptions',idp_ff:'Forced fumbles',idp_fum_rec:'Fumble recoveries',idp_pass_def:'Passes defended',idp_def_td:'Defensive TD',idp_safe:'Safeties',idp_blk_kick:'Blocked kicks',
+  sack:'Sacks',int:'Interceptions',fum_rec:'Fumble recoveries',ff:'Forced fumbles',def_td:'Defensive TD',safe:'Safeties',blk_kick:'Blocked kicks',def_st_td:'Special teams TD',st_td:'Special teams TD',kr_yd:'Kick return yards',pr_yd:'Punt return yards'};
+function statLabel(k){
+  if(STAT_LABEL[k])return STAT_LABEL[k];
+  let m;
+  if((m=/^fgm_(\d+)_(\d+)$/.exec(k)))return 'FG made '+m[1]+'-'+m[2]+' yd';
+  if((m=/^fgm_(\d+)p$/.exec(k)))return 'FG made '+m[1]+'+ yd';
+  if((m=/^fgmiss_(\d+)_(\d+)$/.exec(k)))return 'FG missed '+m[1]+'-'+m[2]+' yd';
+  if((m=/^pts_allow_(\d+)_(\d+)$/.exec(k)))return 'Points allowed '+m[1]+'-'+m[2];
+  if((m=/^pts_allow_(\d+)p$/.exec(k)))return 'Points allowed '+m[1]+'+';
+  if(k==='pts_allow_0')return 'Shutout';
+  if((m=/^yds_allow_(\d+)_(\d+)$/.exec(k)))return 'Yards allowed '+m[1]+'-'+m[2];
+  if(/^bonus_/.test(k))return 'Bonus: '+k.slice(6).replace(/_/g,' ');
+  return k.replace(/_/g,' ');
+}
+/* Points each stat earned, using the league's scoring settings. */
+function breakdown(s,sc){
+  if(!s||!sc)return null;
+  const rows=[];let total=0;
+  for(const k in sc){const v=+s[k],w=+sc[k];if(!v||!w)continue;const pts=v*w;total+=pts;rows.push({k,label:statLabel(k),v,pts})}
+  rows.sort((a,b)=>Math.abs(b.pts)-Math.abs(a.pts));
+  return{rows,total};
+}
+let DETAILS=[];
+function showPlayer(c){
+  const info=[c.pos,c.t,c.st].filter(Boolean).join(' · ');
+  let h='<h3 id="pdn">'+esc(c.full||c.n)+'</h3><p class="pdm">'+esc(info)+'</p><p class="pdt">'+f2(c.pts)+' pts</p>';
+  const bd=breakdown(c.sx,c.sc);
+  if(!c.sx)h+='<p class="note">No stats yet. They show once this player\'s game starts.</p>';
+  else{
+    if(c.line)h+='<p class="note" style="margin:0 0 10px">'+esc(c.line)+'</p>';
+    if(bd&&bd.rows.length){
+      h+='<table><thead><tr><th>Stat</th><th class="r">Value</th><th class="r">Points</th></tr></thead><tbody>'+
+        bd.rows.map(r=>'<tr><td>'+esc(r.label)+'</td><td class="r">'+esc(String(Math.round(r.v*10)/10))+'</td><td class="r">'+(r.pts>0?'+':'')+f2(r.pts)+'</td></tr>').join('')+
+        '</tbody></table>';
+      const diff=Math.abs(bd.total-c.pts);
+      h+='<p class="note">Scored with this league\'s settings.'+(diff>0.05&&c.pts?' These add up to '+f2(bd.total)+' and Sleeper shows '+f2(c.pts)+', so a scoring rule this page can\'t see may also count.':'')+'</p>';
+    }else if(!c.sc)h+='<p class="note">This league\'s scoring settings aren\'t in the saved snapshot, so the points per stat show once the page loads live.</p>';
+    else h+='<p class="note">None of this player\'s stats score points in this league yet.</p>';
+  }
+  $('pdb').innerHTML=h;
+  const dl=$('pd');if(dl.showModal){if(!dl.open)dl.showModal()}else dl.setAttribute('open','');
+}
 /* Turn raw league data into what each part of the page needs. */
 function build(d){
   const week=d.state.week,games={};
@@ -187,12 +272,13 @@ function build(d){
   const done=(id,pt)=>{const p=pl(id);if(!p)return pt>0;const g=games[p.t];if(g)return g.status==='complete';return haveSched};
   const gday=g=>{const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(g.date||'');return m?['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(+m[1],m[2]-1,+m[3]).getDay()]:'Upcoming'};
   const short=n=>{const i=n.indexOf(' ');return i>0&&!/D\/ST$/.test(n)?n[0]+'. '+n.slice(i+1):n};
-  const cell=(m,i)=>{const id=(m.starters||[])[i],pts=+((m.starters_points||[])[i]||0);
+  const cell=(m,i,sc)=>{const id=(m.starters||[])[i],pts=+((m.starters_points||[])[i]||0);
     if(!id||id==='0')return{n:'Empty',pos:'',t:'',pts:0,st:'',empty:true};
     const p=pl(id),g=p&&games[p.t];
     const st=!p?(pts>0?'Final':''):!p.t?'No team':!g?(haveSched?'Bye':''):g.status==='complete'?'Final':g.status==='in_progress'?'Playing':gday(g);
     const inj=p&&p.inj&&!/^(Final)$/.test(st)?String(p.inj):'';
-    return{n:short(pname(id)),pos:p?p.p:'',t:p?p.t||'':'',pts,st,inj};};
+    const sx=(d.stats||{})[id]||null;
+    return{n:short(pname(id)),full:pname(id),pos:p?p.p:'',t:p?p.t||'':'',pts,st,inj,sx,sc:sc||null,line:statLine(sx,p?p.p:(isNaN(id)?'DEF':''))};};
   const SL={FLEX:'FLX',SUPER_FLEX:'SF',IDP_FLEX:'IDP',REC_FLEX:'WRT',WRRB_FLEX:'W/R'};
   const out=[];
   for(const L of d.leagues){
@@ -248,7 +334,7 @@ function build(d){
       const left=m=>(m.starters||[]).filter((id,i)=>id&&id!=='0'&&!done(id,(m.starters_points||[])[i]||0)).length;
       const oppR=oppM&&L.rosters.find(r=>r.roster_id===oppM.roster_id);
       const lslots=(lg.roster_positions||[]).filter(p=>p!=='BN');
-      match={rows:lslots.map((sl,i)=>({sl:SL[sl]||sl,a:cell(myM,i),b:oppM?cell(oppM,i):null})),me:{name:tname(mine),pts:+myM.points||0,left:left(myM)},opp:oppM?{name:tname(oppR),rec:rec(oppR.settings.wins,oppR.settings.losses,oppR.settings.ties),pts:+oppM.points||0,left:left(oppM)}:null};
+      match={rows:lslots.map((sl,i)=>({sl:SL[sl]||sl,a:cell(myM,i,lg.scoring_settings),b:oppM?cell(oppM,i,lg.scoring_settings):null})),me:{name:tname(mine),pts:+myM.points||0,left:left(myM)},opp:oppM?{name:tname(oppR),rec:rec(oppR.settings.wins,oppR.settings.losses,oppR.settings.ties),pts:+oppM.points||0,left:left(oppM)}:null};
       if(s.league_average_match){
         const all=L.matchups.map(m=>+m.points||0).sort((a,b)=>b-a);
         const n=all.length;match.medPts=n?(n%2?all[(n-1)/2]:(all[n/2-1]+all[n/2])/2):0;match.medRank=all.indexOf(match.me.pts)+1;match.teams=n;match.anyPts=all.some(v=>v>0);
@@ -267,7 +353,7 @@ function build(d){
         if(myM&&+key===+myM.matchup_id)continue;
         const [ma,mb]=byM[key];if(!ma||!mb)continue;
         const a=sideOf(ma),b=sideOf(mb);
-        const rows=(a.known||b.known)?oslots.map((sl,i)=>({sl:SL[sl]||sl,a:a.known?cell(ma,i):null,b:b.known?cell(mb,i):null})):[];
+        const rows=(a.known||b.known)?oslots.map((sl,i)=>({sl:SL[sl]||sl,a:a.known?cell(ma,i,lg.scoring_settings):null,b:b.known?cell(mb,i,lg.scoring_settings):null})):[];
         const dd=a.pts-b.pts,fin=a.known&&b.known&&a.left===0&&b.left===0,lead=dd>0?a.name:b.name;
         const tag=fin?(dd===0?'Final: tied':'Final: '+lead+' won by '+f2(Math.abs(dd))):(a.pts===0&&b.pts===0)?'Not started':dd===0?'Tied':lead+' leads by '+f2(Math.abs(dd));
         others.push({a,b,rows,tag});
@@ -322,7 +408,8 @@ function pcell(c,side){
   if(c.empty)return '<div class="pc '+side+' emp"><span class="pn">Empty</span></div>';
   const info=[c.pos,c.t,c.st].filter(Boolean).join(' · ');
   const inj=c.inj?' <i class="inj">'+esc(c.inj.slice(0,c.inj==='IR'?2:1).toUpperCase())+'</i>':'';
-  return '<div class="pc '+side+'"><div><span class="pn">'+esc(c.n)+inj+'</span><small>'+esc(info)+'</small></div><span class="pp'+(c.st==='Final'||c.st==='Playing'||c.pts?'':' dim')+'">'+f2(c.pts)+'</span></div>';
+  const di=DETAILS.push(c)-1;
+  return '<div class="pc '+side+'" data-d="'+di+'" role="button" tabindex="0" aria-label="'+esc((c.full||c.n)+', '+f2(c.pts)+' points, show stats')+'"><div><span class="pn">'+esc(c.n)+inj+'</span><small>'+esc(info)+'</small>'+(c.line?'<small class="sx">'+esc(c.line)+'</small>':'')+'</div><span class="pp'+(c.st==='Final'||c.st==='Playing'||c.pts?'':' dim')+'">'+f2(c.pts)+'</span></div>';
 }
 function lineup(x){
   if(!x.rows||!x.rows.length)return '';
@@ -345,6 +432,10 @@ function wireCars(){
   });
 }
 window.addEventListener('resize',()=>document.querySelectorAll('.car').forEach(carGo));
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('.pc[data-d]');if(t&&DETAILS[+t.dataset.d])showPlayer(DETAILS[+t.dataset.d])});
+document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const t=e.target.closest&&e.target.closest('.pc[data-d]');if(t&&DETAILS[+t.dataset.d]){e.preventDefault();showPlayer(DETAILS[+t.dataset.d])}});
+document.getElementById('pdx').addEventListener('click',()=>{const dl=$('pd');dl.close?dl.close():dl.removeAttribute('open')});
+document.getElementById('pd').addEventListener('click',e=>{if(e.target.id==='pd'){const dl=e.target;dl.close?dl.close():dl.removeAttribute('open')}});
 const OPEN_KEY='ffdash-open';
 let openState={};try{openState=JSON.parse(localStorage.getItem(OPEN_KEY)||'{}')||{}}catch(e){}
 function card(k,title,line,lineCls,body,lid,defOpen){
@@ -353,6 +444,7 @@ function card(k,title,line,lineCls,body,lid,defOpen){
     (lid?'<a class="open" href="'+sleeperLink(lid)+'" target="_blank" rel="noopener">Open in Sleeper ›</a>':'')+'</div></details>';
 }
 function render(m,d,failed){
+  DETAILS=[];
   const all=[];m.leagues.forEach(L=>L.items.forEach(it=>all.push({...it,L})));
   const urgent=all.filter(i=>i.lvl!=='lo');
   $('title').textContent=m.leagues.length?(urgent.length?urgent.length+(urgent.length===1?' thing needs you':' things need you'):'You\'re set'):'No active leagues found';
