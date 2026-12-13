@@ -72,10 +72,13 @@ details.card{align-self:start}
 .ppw small{font-size:11px}
 .pc small.wk{color:var(--ink);opacity:.75}
 .rz{display:inline-block;margin-left:5px;padding:0 4px;border-radius:4px;background:var(--acc);color:#fff;font:700 10px/14px system-ui,sans-serif;vertical-align:1px}
-.fld{position:relative;height:6px;margin:5px 7px 2px;border-radius:3px;background:var(--line)}
+.fld{position:relative;height:6px;margin:11px 11px 8px;border-radius:3px;background:var(--line)}
 .fld b{position:absolute;top:0;bottom:0;border-radius:3px;background:var(--mut);opacity:.55}
 .fld i{position:absolute;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;background:var(--mut);border:2px solid var(--card)}
 .fld.us b{background:var(--ok)}.fld.us i{background:var(--ok)}
+.fld i.lg{width:22px;height:22px;margin:-11px 0 0 -11px;background:#fff;border:2px solid var(--mut);overflow:hidden}
+.fld.us i.lg{border-color:var(--ok)}.fld.rzn i.lg{border-color:var(--acc)}
+.fld i.lg img{display:block;width:100%;height:100%;object-fit:contain}
 .fld.rzn i{background:var(--acc)}
 .pc small.fs{font-size:11px}
 .side .pj{color:var(--mut)}
@@ -190,25 +193,26 @@ async function getEspn(season,week){
   const j=await tfetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates='+season+'&seasontype=2&week='+week,8000);
   if(!j||!Array.isArray(j.events))return null;
   const g={},ab=t=>{const a=t&&t.team&&t.team.abbreviation;return ESPN_FIX[a]||a};
+  const logo=t=>{const u=t&&t.team&&t.team.logo;if(!u||!/^https:\/\/a\.espncdn\.com\//.test(u))return'';return u};
   for(const ev of j.events){
     const c=(ev.competitions||[])[0];if(!c)continue;
     const st=c.status||ev.status||{},ty=st.type||{};
     const cs=c.competitors||[];if(cs.length!==2)continue;
     const status=ty.state==='in'?'in_progress':ty.state==='post'?'complete':'pre_game';
-    const sit=status==='in_progress'?readSit(c.situation,cs,ab):null;
+    const sit=status==='in_progress'?readSit(c.situation,cs,ab,logo):null;
     for(const [a,b] of [[cs[0],cs[1]],[cs[1],cs[0]]])g[ab(a)]={opp:ab(b),home:a.homeAway==='home',start:ev.date||c.date||null,status,period:+st.period||0,clock:+st.clock||0,detail:ty.shortDetail||'',sit};
   }
   return{g,bye:((j.week&&j.week.teamsOnBye)||[]).map(t=>ESPN_FIX[t.abbreviation]||t.abbreviation)};
 }
 /* Where the ball is in a live game, from ESPN's situation object: which team has it, which side of the field and the yard line. */
-function readSit(x,cs,ab){
+function readSit(x,cs,ab,logo){
   if(!x||x.possession==null)return null;
   const tm=cs.find(c=>c.team&&String(c.team.id)===String(x.possession));const poss=tm?ab(tm):null;if(!poss)return null;
   const m=/^\s*([A-Z]{2,4})?\s*(\d{1,2})\s*$/.exec(x.possessionText||'');if(!m)return null;
   const side=m[1]?(ESPN_FIX[m[1]]||m[1]):null,n=+m[2];
   if(n<0||n>50)return null;
   const txt=String(x.downDistanceText||x.shortDownDistanceText||'').replace(/\s+at\s+/i,' @ ');
-  return{poss,side,n,txt,rz:!!x.isRedZone}
+  return{poss,side,n,txt,rz:!!x.isRedZone,logo:logo?logo(tm):''}
 }
 /* Sleeper's weekly stats come either as an object keyed by player id or as a list of {player_id,stats}. */
 function normStats(raw){if(Array.isArray(raw)){const o={};for(const x of raw)if(x&&x.player_id)o[String(x.player_id)]=x.stats||{};return o}return raw&&typeof raw==='object'?raw:{}}
@@ -314,12 +318,14 @@ function played(g){if(!g||!g.period)return .5;if(g.period>4)return 1;return Math
 /* Ball spot as yards from this player's own team's goal line (0) to the other team's (100). */
 function field(x,team){
   if(!x)return null;const y=x.side?(x.side===team?x.n:100-x.n):50;
-  return{y,us:x.poss===team,poss:x.poss,rz:x.rz,txt:x.txt||(x.side?x.side+' '+x.n:'Midfield')}
+  return{y,us:x.poss===team,poss:x.poss,logo:x.logo||'',rz:x.rz,txt:x.txt||(x.side?x.side+' '+x.n:'Midfield')}
 }
+/* ESPN's full-size logo, with a small copy from ESPN's image resizer tried first to keep the page light on a phone. */
+function smallLogo(u){const m=/^https:\/\/a\.espncdn\.com(\/i\/teamlogos\/nfl\/500\/[a-z]+\.png)$/i.exec(u);return m?'https://a.espncdn.com/combiner/i?img='+m[1]+'&h=48&w=48':u}
 function fieldHtml(f){
   if(!f)return'';const a=f.us?0:f.y,w=f.us?f.y:100-f.y;
   const lab=f.poss+' ball, '+f.txt+(f.rz?', red zone':'');
-  return'<div class="fld'+(f.us?' us':'')+(f.rz?' rzn':'')+'" role="img" aria-label="'+esc(lab)+'"><b style="left:'+a+'%;width:'+w+'%"></b><i style="left:'+f.y+'%"></i></div><small class="fs">'+esc(f.poss+' ball · '+f.txt)+'</small>'
+  return'<div class="fld'+(f.us?' us':'')+(f.rz?' rzn':'')+'" role="img" aria-label="'+esc(lab)+'"><b style="left:'+a+'%;width:'+w+'%"></b>'+(f.logo?'<i class="lg" style="left:'+f.y+'%"><img src="'+esc(smallLogo(f.logo))+'"'+(smallLogo(f.logo)!==f.logo?' data-o="'+esc(f.logo)+'"':'')+' alt="" decoding="async" onerror="if(this.dataset.o){this.src=this.dataset.o;this.dataset.o=\'\'}else{this.parentNode.className=\'\';this.remove()}"></i>':'<i style="left:'+f.y+'%"></i>')+'</div><small class="fs">'+esc(f.poss+' ball · '+f.txt)+'</small>'
 }
 function liveProj(pts,pr,e){const rem=1-e;return pts+rem*Math.max(0,pr-e*pts)}
 const f1=n=>(Math.round(n*10)/10).toFixed(1);
