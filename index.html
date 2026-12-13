@@ -325,7 +325,7 @@ function smallLogo(u){const m=/^https:\/\/a\.espncdn\.com(\/i\/teamlogos\/nfl\/5
 function fieldHtml(f){
   if(!f)return'';const a=f.us?0:f.y,w=f.us?f.y:100-f.y;
   const lab=f.poss+' ball, '+f.txt+(f.rz?', red zone':'');
-  return'<div class="fld'+(f.us?' us':'')+(f.rz?' rzn':'')+'" role="img" aria-label="'+esc(lab)+'"><b style="left:'+a+'%;width:'+w+'%"></b>'+(f.logo?'<i class="lg" style="left:'+f.y+'%"><img src="'+esc(smallLogo(f.logo))+'"'+(smallLogo(f.logo)!==f.logo?' data-o="'+esc(f.logo)+'"':'')+' alt="" decoding="async" onerror="if(this.dataset.o){this.src=this.dataset.o;this.dataset.o=\'\'}else{this.parentNode.className=\'\';this.remove()}"></i>':'<i style="left:'+f.y+'%"></i>')+'</div><small class="fs">'+esc(f.poss+' ball · '+f.txt)+'</small>'
+  return'<div class="fld'+(f.us?' us':'')+(f.rz?' rzn':'')+'" role="img" aria-label="'+esc(lab)+'"><b style="left:'+a+'%;width:'+w+'%"></b>'+(f.logo?'<i class="lg" style="left:'+f.y+'%"><img src="'+esc(smallLogo(f.logo))+'"'+(smallLogo(f.logo)!==f.logo?' data-o="'+esc(f.logo)+'"':'')+' alt="" decoding="async" onerror="if(this.dataset.o){this.src=this.dataset.o;this.dataset.o=\'\'}else{this.parentNode.className=\'\';this.remove()}"></i>':'<i style="left:'+f.y+'%"></i>')+'</div><small class="fs">'+esc((f.logo?'':f.poss+' ball · ')+f.txt)+'</small>'
 }
 function liveProj(pts,pr,e){const rem=1-e;return pts+rem*Math.max(0,pr-e*pts)}
 const f1=n=>(Math.round(n*10)/10).toFixed(1);
