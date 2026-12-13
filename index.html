@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fantasy dashboard</title>
+<meta name="claude:search" content="A phone-first fantasy football dashboard for Sleeper leagues. It opens on a short list of lineup problems to fix, then shows a score card for each league's matchup this week and playoff standings with who has clinched. Dark scoreboard look with condensed sports lettering, like a team's game-day app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f4,#0b1018);--card:light-dark(#ffffff,#141b26);--ink:light-dark(#101820,#edf1f6);--mut:light-dark(#5a6573,#93a0ae);--line:light-dark(#dde2e8,#232f3f);--band:#0f1b2e;--acc:#ff5a1f;--ok:light-dark(#0a8a66,#35d3a0);--warn:light-dark(#9a6a00,#f2c14e);--me:light-dark(#fff3ec,#2a1a12)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+a{color:inherit}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+header{background:var(--band);color:#f2f5f9;padding:22px 0 26px;border-bottom:4px solid var(--acc)}
+.meta{font-size:14px;color:#a9b6c6;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.meta button{font:600 14px Barlow,sans-serif;color:#f2f5f9;background:#24344d;border:0;border-radius:8px;padding:10px 14px;min-height:44px;cursor:pointer}
+.meta button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+h1{font-size:clamp(36px,9vw,52px);margin:10px 0 4px}
+.sub{color:#c7d2df;font-size:16px;margin:0 0 14px;max-width:62ch}
+.inbox{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.inbox li{background:#18263d;border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start}
+.dot{flex:none;width:12px;height:12px;border-radius:50%;margin-top:6px;background:#5d6f88}
+.hi .dot{background:var(--acc)}.mid .dot{background:#f2c14e}.ok .dot{background:#35d3a0}
+.inbox b{display:block;font-weight:600}
+.inbox small{color:#a9b6c6;font-size:13px}
+.inbox a{display:inline-block;margin-top:4px;font-size:14px;font-weight:600;color:#ffb08f;text-decoration:none;padding:6px 0}
+main section{padding:26px 0 6px}
+h2{font-size:30px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.card h3{font-size:22px}
+details.card>summary{list-style:none;cursor:pointer;min-height:44px}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary:focus-visible{outline:3px solid var(--acc);outline-offset:4px;border-radius:6px}
+details.card .lg{margin-bottom:2px}
+.chev{flex:none;width:12px;height:12px;border-right:3px solid var(--mut);border-bottom:3px solid var(--mut);transform:rotate(45deg);margin:0 6px 4px}
+details.card[open] .chev{transform:rotate(-135deg);margin-bottom:-4px}
+.line{margin:0;font-size:14px;font-weight:600;color:var(--mut)}
+.line.bad,.line.l{color:var(--acc)}.line.good,.line.w{color:var(--ok)}
+details.card[open] .body{margin-top:10px}
+a.open{display:inline-block;margin-top:10px;font-size:14px;font-weight:600;color:var(--acc);text-decoration:none;padding:8px 0}
+details.card{align-self:start}
+.card .lg{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:10px}
+.card .lg a{font-size:14px;font-weight:600;color:var(--acc);text-decoration:none;flex:none;padding:6px 0}
+.side{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:8px 0}
+.side+.side{border-top:1px solid var(--line)}
+.side .nm{font-weight:600;overflow-wrap:anywhere}
+.side .nm.me{color:var(--acc)}
+.side .num{font-size:34px;text-align:right;grid-row:span 2}
+.side small{color:var(--mut);font-size:13px}
+.tag{display:inline-block;font-size:13px;font-weight:700;border-radius:6px;padding:2px 8px;margin-top:8px;background:var(--line)}
+.tag.w{background:var(--ok);color:#fff}.tag.l{background:var(--acc);color:#fff}
+.note{color:var(--mut);font-size:14px;margin:8px 0 0}
+.lu{display:grid;grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr);margin-top:12px;border-top:1px solid var(--line)}
+.lu>div{padding:7px 0;border-bottom:1px solid var(--line)}
+.sl{font:700 12px "Barlow Condensed",sans-serif;color:var(--mut);text-align:center;align-self:stretch;display:flex;align-items:center;justify-content:center}
+.pc{display:flex;justify-content:space-between;gap:6px;align-items:center}
+.pc.b{flex-direction:row-reverse;text-align:right}
+.pc>div{min-width:0}
+.pn{display:block;font-weight:600;font-size:14px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc small{display:block;color:var(--mut);font-size:12px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp{font:700 18px "Barlow Condensed",sans-serif;flex:none}
+.pp.dim{color:var(--mut)}
+.big{font:700 24px "Barlow Condensed",sans-serif;margin:0 0 8px}.big.bad{color:var(--acc)}.big.good{color:var(--ok)}
+.cl,.rl{list-style:none;margin:0;padding:0}
+.cl li{padding:8px 0;border-top:1px solid var(--line)}
+.cl small,.rl small{color:var(--mut);font-size:13px}
+.iss{display:block;font-size:15px;color:var(--acc);font-weight:600}
+details.sub{margin-top:10px}details.sub summary{cursor:pointer;font-weight:600;font-size:15px;padding:8px 0;min-height:44px;display:flex;align-items:center}
+.lbl{font-size:13px;font-weight:700;color:var(--mut);margin:8px 0 2px}
+.rl li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.rl li>span:first-child{min-width:0}.rl small{display:block}
+.cnt{flex:none;font-size:13px;color:var(--mut);font-weight:600}
+.side.med{border-top:1px dashed var(--line);margin-top:6px}
+.side.med .num{font-size:26px;color:var(--mut)}
+.emp .pn{color:var(--acc)}
+.inj{font-style:normal;font-size:11px;font-weight:700;color:#fff;background:var(--acc);border-radius:4px;padding:0 4px;vertical-align:1px}
+.po p.sum{margin:0 0 10px;font-size:16px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;padding:4px 6px;border-bottom:1px solid var(--line)}
+td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+td.r,th.r{text-align:right}
+tr.me td{background:var(--me);font-weight:600}
+tr.cut td{border-bottom:2px dashed var(--acc)}
+td small{display:block;color:var(--mut);font-size:13px;font-weight:400}
+.st{font-size:13px;font-weight:700;white-space:nowrap}
+.st.in{color:var(--ok)}.st.out{color:var(--mut)}.st.alive{color:var(--warn)}
+@media(max-width:420px){.card{padding:12px 10px}.wrap{padding:0 12px}}
+footer{padding:22px 0 40px;color:var(--mut);font-size:14px}
+footer ul{padding-left:18px;margin:6px 0}
+.meta .stale{color:#ffb08f;font-weight:600}
+@media (prefers-reduced-motion:no-preference){.spin{animation:p 1s linear infinite}@keyframes p{50%{opacity:.4}}}
+</style></head><body>
+<header><div class="wrap">
+<div class="meta"><span id="when">Loading your leagues…</span><button id="refresh" type="button">Refresh</button></div>
+<h1 id="title">Checking your leagues</h1>
+<p class="sub" id="sub">One moment.</p>
+<ul class="inbox" id="inbox"></ul>
+</div></header>
+<main class="wrap">
+<section id="cwrap" hidden><h2>Commissioner check</h2><div class="grid" id="commish"></div></section>
+<section><h2>This week</h2><div class="grid" id="matchups"></div></section>
+<section><h2>Waiver radar</h2><div class="grid" id="radar"></div></section>
+<section><h2>Playoff picture</h2><div class="grid po" id="playoffs"></div></section>
+</main>
+<footer class="wrap" id="foot">
+<p>Read-only. Every fix links to that league in Sleeper.</p>
+<ul>
+<li>Sleeper doesn't share pending trade offers or projected points with outside pages, so neither shows here.</li>
+<li>Injury status comes from Sleeper's player list. Check Sleeper before kickoff for late changes.</li>
+<li>Waiver radar uses Sleeper's top 25 trending adds and drops from the last 24 hours. Each league only shows positions it can start, so no kickers in a league without a K spot. Check the player is still free in Sleeper before you claim.</li>
+<li>When the page can reach Sleeper, it reloads your leagues every minute while it's open, and catches up as soon as you come back to it. Cards stay open or closed the way you left them.</li>
+<li>Clinch marks are cautious: a tie on record counts against you, since points for can still change.</li>
+</ul>
+</footer>
+<script>
+{
+const SNAP={"fetchedAt":"2026-12-12T23:20:00Z","username":"Kingdain33","userId":"731320717962010624","state":{"week":14,"season":"2026"},"schedule":[["BAL","TB","pre_game","2026-12-13"],["CAR","NO","pre_game","2026-12-13"],["CIN","KC","pre_game","2026-12-13"],["CLE","ATL","pre_game","2026-12-13"],["DET","TEN","pre_game","2026-12-13"],["GB","BUF","pre_game","2026-12-13"],["JAX","PIT","pre_game","2026-12-14"],["MIA","CHI","pre_game","2026-12-13"],["NE","MIN","complete","2026-12-10"],["NYJ","DEN","pre_game","2026-12-13"],["LV","LAC","pre_game","2026-12-13"],["PHI","IND","pre_game","2026-12-13"],["SEA","NYG","pre_game","2026-12-13"],["SF","LAR","pre_game","2026-12-13"],["WAS","HOU","pre_game","2026-12-13"]],"players":{"4984":["Josh Allen","QB","BUF",null],"11643":["Jaylen Wright","RB","MIA",null],"12472":["Raheim Sanders","RB","CLE",null],"13279":["Carnell Tate","WR","TEN",null],"11632":["Malik Nabers","WR","NYG",null],"13330":["Kenyon Sadiq","TE","NYJ",null],"13346":["Denzel Boston","WR","CLE",null],"8135":["Treylon Burks","WR","WAS",null],"6807":["Patrick Queen","LB","PIT",null],"6650":["Chase McLaughlin","K","TB",null],"10892":["Will Anderson Jr.","DL","HOU",null],"6141":["Drue Tranquill","LB","KC",null],"12530":["Travis Hunter","DB","JAX",null],"11687":["Edgerrin Cooper","LB","GB","IR"],"4137":["James Conner","RB","ARI","IR"],"8138":["James Cook III","RB","BUF",null],"13345":["Jonah Coleman","RB","DEN",null],"7569":["Nico Collins","WR","HOU",null],"8112":["Drake London","WR","ATL",null],"8210":["Chig Okonkwo","TE","WAS",null],"8144":["Chris Olave","WR","NO",null],"4983":["DJ Moore","WR","BUF",null],"11563":["Bo Nix","QB","DEN",null],"12487":["Terrance Ferguson","TE","LAR","IR"],"2133":["Davante Adams","WR","LAR","IR"],"4892":["Baker Mayfield","QB","TB",null],"6813":["Jonathan Taylor","RB","IND",null],"6790":["D'Andre Swift","RB","CHI","Questionable"],"11635":["Ladd McConkey","WR","LAC",null],"9488":["Jaxon Smith-Njigba","WR","SEA",null],"12518":["Tyler Warren","TE","IND",null],"9500":["Josh Downs","WR","KC",null],"7543":["Travis Etienne Jr.","RB","NO",null],"10888":["Jalen Carter","DL","PHI",null],"13968":["Drew Stevens","K","WAS",null],"5991":["Maxx Crosby","DE","LV","Questionable"],"5041":["Fred Warner","LB","SF",null],"4224":["Chuck Clark","DB","DET",null],"1166":["Kirk Cousins","QB","MIN",null],"5850":["Josh Jacobs","RB","GB","Questionable"],"2449":["Stefon Diggs","WR","WAS",null],"8148":["Jameson Williams","WR","DET",null],"4217":["George Kittle","TE","SF",null],"7525":["DeVonta Smith","WR","PHI",null],"8134":["Khalil Shakir","WR","BUF",null],"13298":["KC Concepcion Jr.","WR","CLE",null],"12501":["Matthew Golden","WR","GB","Questionable"],"7600":["Pat Freiermuth","TE","PIT",null],"12718":["Konata Mumpfield","WR","LAR",null],"5947":["Jakobi Meyers","WR","JAX","Questionable"],"8267":["Nakobe Dean","LB","LV",null],"11786":["Cam Little","K","JAX",null],"11667":["Dallas Turner","LB","MIN",null],"8329":["Devin Lloyd","LB","CAR",null],"10927":["Jordan Battle","DB","CIN",null],"6770":["Joe Burrow","QB","CIN",null],"7611":["Rhamondre Stevenson","RB","NE",null],"7594":["Chuba Hubbard","RB","CAR",null],"6801":["Tee Higgins","WR","CIN",null],"2216":["Mike Evans","WR","SF","Questionable"],"5967":["Tony Pollard","RB","TEN",null],"12489":["RJ Harvey","RB","DEN",null],"6949":["Jordyn Brooks","LB","MIA",null],"3451":["Ka'imi Fairbairn","K","HOU",null],"4070":["T.J. Watt","LB","PIT",null],"4960":["Roquan Smith","LB","BAL",null],"8395":["Dane Belton","DB","NYJ",null],"8183":["Brock Purdy","QB","SF",null],"8228":["Jaylen Warren","RB","PIT",null],"10229":["Rashee Rice","WR","KC",null],"5872":["Deebo Samuel Sr.","WR","SF","Questionable"],"8131":["Isaiah Likely","TE","NYG",null],"12533":["Jacory Croskey-Merritt","RB","WAS",null],"13296":["Caleb Douglas","WR","MIA",null],"8339":["Kyle Hamilton","DB","BAL",null],"2747":["Jason Myers","K","SEA",null],"10885":["Lukas Van Ness","DL","GB","Questionable"],"5843":["Devin Bush","LB","CHI",null],"10891":["Devon Witherspoon","DB","SEA",null],"12522":["Cam Ward","QB","TEN",null],"9511":["Keaton Mitchell","RB","LAC",null],"4035":["Alvin Kamara","RB","NO",null],"11646":["Jalen Coker","WR","CAR",null],"12506":["Harold Fannin Jr.","TE","CLE",null],"9754":["Quentin Johnston","WR","LAC",null],"4039":["Cooper Kupp","WR","SEA",null],"12567":["Malaki Starks","DB","BAL",null],"1945":["Chris Boswell","K","PIT",null],"2227":["Aaron Donald","DT","LAR",null],"8266":["Quay Walker","LB","LV",null],"11656":["Nate Wiggins","CB","BAL",null],"12524":["Shedeur Sanders","QB","CLE",null],"12507":["Omarion Hampton","RB","LAC",null],"9221":["Jahmyr Gibbs","RB","DET","Questionable"],"10859":["Sam LaPorta","TE","DET",null],"8150":["Kyren Williams","RB","LAR","Questionable"],"13281":["Jordyn Tyson","WR","NO",null],"8330":["Quentin Lake","DB","LAR",null],"1433":["Brandon McManus","K","LAR",null],"3172":["DeForest Buckner","DT","SF",null],"12617":["Demetrius Knight Jr.","LB","CIN",null],"11739":["Evan Williams","DB","GB",null],"4046":["Patrick Mahomes","QB","KC",null],"11584":["Bucky Irving","RB","TB",null],"4866":["Saquon Barkley","RB","PHI",null],"8167":["Christian Watson","WR","GB",null],"2505":["Darren Waller","TE","CAR","Questionable"],"8151":["Kenneth Walker III","RB","KC",null],"11586":["Blake Corum","RB","LAR",null],"2617":["Alex Singleton","LB","DEN",null],"2020":["Cairo Santos","K","CHI",null],"7726":["Derrick Barnes","LB","DET",null],"12578":["Carson Schwesinger","LB","CLE","IR"],"13371":["Dillon Thieneman","DB","CHI",null],"9758":["C.J. Stroud","QB","HOU",null],"8155":["Breece Hall","RB","NYJ",null],"7564":["Ja'Marr Chase","WR","CIN",null],"1466":["Travis Kelce","TE","KC",null],"11620":["Rome Odunze","WR","CHI",null],"7672":["Ernest Jones IV","LB","SEA","Questionable"],"7042":["Tyler Bass","K","BUF",null],"13377":["Arvell Reese","LB","NYG",null],"7648":["Nick Bolton","LB","KC",null],"7016":["Jeremy Chinn","DB","LV",null],"3257":["Jacoby Brissett","QB","BAL",null],"8408":["Jordan Mason","RB","MIN",null],"12534":["Kyle Monangai","RB","CHI",null],"13294":["Makai Lemon","WR","PHI",null],"12514":["Emeka Egbuka","WR","TB",null],"8111":["Cade Otton","TE","TB",null],"12526":["Tetairoa McMillan","WR","CAR",null],"13285":["Malachi Fields","WR","NYG",null],"12646":["Barrett Carter","LB","CIN",null],"5119":["Jason Sanders","K","NYJ",null],"6125":["Jeffery Simmons","DT","CHI",null],"11742":["Cedric Gray","LB","TEN",null],"5908":["Amani Hooker","DB","BUF",null],"3163":["Jared Goff","QB","DET",null],"9509":["Bijan Robinson","RB","ATL",null],"3198":["Derrick Henry","RB","BAL",null],"7547":["Amon-Ra St. Brown","WR","DET",null],"12519":["Luther Burden III","WR","CHI",null],"9480":["Brenton Strange","TE","JAX",null],"12527":["Ashton Jeanty","RB","LV",null],"4034":["Christian McCaffrey","RB","SF",null],"13453":["Jacob Rodriguez","LB","MIA",null],"6083":["Matt Gay","K","LV",null],"5912":["Carl Granderson","DE","NO",null],"13365":["Anthony Hill Jr.","LB","TEN",null],"5017":["Jessie Bates III","DB","JAX",null],"4147":["Samaje Perine","RB","CIN",null],"5995":["Justice Hill","RB","BAL",null],"3634":["Kalif Raymond","WR","CHI",null],"7002":["Juwan Johnson","TE","NO",null],"10218":["Xavier Hutchinson","WR","HOU",null],"13379":["Josiah Trotter","LB","TB",null],"11792":["Will Reichard","K","MIN",null],"11668":["Byron Murphy II","DL","SEA",null],"11727":["Payton Wilson","LB","PIT",null],"3160":["Jalen Ramsey","CB","PIT",null],"7523":["Trevor Lawrence","QB","JAX",null],"9753":["Zach Charbonnet","RB","SEA",null],"6794":["Justin Jefferson","WR","MIN",null],"3271":["Tyler Higbee","TE","LAR",null],"12520":["Xavier Restrepo","WR","TEN",null],"1264":["Justin Tucker","K","KC",null],"7553":["Kyle Pitts Sr.","TE","ATL","Questionable"],"6783":["Jerry Jeudy","WR","CLE","Questionable"]},"leagues":[{"league":{"league_id":"1362593324619300864","name":"DE-GEN Z DYNASTY","roster_positions":["QB","RB","RB","WR","WR","TE","FLEX","FLEX","IDP_FLEX","K","DL","LB","DB"],"settings":{"playoff_week_start":15,"playoff_teams":6,"league_average_match":0,"last_scored_leg":13,"daily_waivers":0,"waiver_day_of_week":2}},"users":[["731308399656017920","ProppaTopShotta","Hamilton Ti Cats",false],["731320717962010624","KingDain33","Josh’s Disciples",true],["731364932062425088","Mikedsee","",false],["731522954181087232","10potatoes","Spud",false],["734066003402719232","Ramhouse","Ramhouse Ravens",false],["734203334155718656","HiSpeedChase","Hawk Tua",false],["740391159553232896","BIGZEE84","ZEE’S BABA YAGAS",false],["740391626941362176","JefeDeFutbol","Jefe De Futbol",false],["741059764762660864","lsimonis","The Bengal King",false],["859265446468235264","Alevv","Alevv",false],["866372824162504704","StatedTheBest","Zay it aint so",false],["1126352358998405120","Jstrat12","Record Chasin’",false]],"rosters":[[1,"731320717962010624",4,9,1420.7,["4984","11643","12472","13279","11632","13330","13346","8135","6807","6650","10892","6141","12530"],["10892","10917","11632","11643","1166","11687","12472","12496","12530","13264","13279","13287","13330","13346","13388","13424","13533","13670","4137","4984","5844","6141","6650","6783","6807","6819","7021","7553","8135","9508"]],[2,"740391159553232896",4,9,1429.2],[3,"734066003402719232",10,3,2035.04],[4,"731522954181087232",8,5,1584.9],[5,"731364932062425088",4,9,1592.12],[6,"731308399656017920",6,7,1667.7],[7,"741059764762660864",9,4,1871.02],[8,"734203334155718656",6,7,1602.86],[9,"859265446468235264",2,11,1229.9],[10,"740391626941362176",9,4,1622.38],[11,"866372824162504704",8,5,1898.64],[12,"1126352358998405120",8,5,1744.18]],"matchups":[[1,2,0,["4984","11643","12472","13279","11632","13330","13346","8135","6807","6650","10892","6141","12530"],[0,0,0,0,0,0,0,0,0,0,0,0,0]],[2,4,10.5,["3257","8408","12534","13294","12514","8111","12526","13285","12646","5119","6125","11742","5908"],[0,0,0,0,0,0,0,0,0,0,0,0,0]],[3,3,0,["3163","9509","3198","7547","12519","9480","12527","4034","13453","6083","5912","13365","5017"],[0,0,0,0,0,0,0,0,0,0,0,0,0]],[4,2,0,["4892","6813","6790","11635","9488","12518","9500","7543","10888","13968","5991","5041","4224"],[0,0,0,0,0,0,0,0,0,0,0,0,0]],[5,6,6,["11563","4147","5995","8144","3634","7002","2449","10218","13379","11792","11668","11727","3160"],[0,0,0,0,0,0,0,0,0,0,0,0,0]],[6,1,15.3,["7523","9753","13345","6794","12501","7600","12718","5947","8267","11786","11667","8329","10927"],[0,0,0,0,0,0,0,0,0,0,0,0,0]],[7,4,5.5,["6770","7611","7594","6801","2216","4217","5967","12489","6949","3451","4070","4960","8395"],[0,0,0,0,0,0,0,0,0,0,0,0,0]],[8,3,0,["8183","5850","8228","10229","5872","8131","12533","13296","8339","2747","10885","5843","10891"],[0,0,0,0,0,0,0,0,0,0,0,0,0]],[9,6,0,["12522","9511","4035","11646","8148","12506","9754","4039","12567","1945","2227","8266","11656"],[0,0,0,0,0,0,0,0,0,0,0,0,0]],[10,5,0,["12524","12507","9221","8112","4983","10859","8150","13281","8330","1433","3172","12617","11739"],[0,0,0,0,0,0,0,0,0,0,0,0,0]],[11,5,0,["4046","11584","4866","13298","8167","2505","8151","11586","2617","2020","7726","12578","13371"],[0,0,0,0,0,0,0,0,0,0,0,0,0]],[12,1,0,["9758","8138","8155","7569","7564","1466","11620","7525","7672","7042","13377","7648","7016"],[0,0,0,0,0,0,0,0,0,0,0,0,0]]],"rostered":["10892","10917","11632","11643","1166","11687","12472","12496","12530","13264","13279","13287","13330","13346","13388","13424","13533","13670","4137","4984","5844","6141","6650","6783","6807","6819","7021","7553","8135","9508","10219","10226","11435","11533","11618","11742","11783","12481","12483","12498","12514","12526","12534","12535","12545","12646","13285","13286","13294","13301","13317","13320","13349","3257","3294","5119","5908","6125","7567","8111","8408","11610","11631","11637","11729","12495","12499","12519","12527","13302","13365","13402","13453","1479","3163","3198","3973","4018","4034","4881","5017","5912","6083","6786","6804","6815","7547","8130","9480","9509","10888","11564","11635","12469","12484","12518","12591","13274","13276","13375","13414","13968","4037","4224","4892","4971","5012","5041","5846","5991","6768","6790","6813","7526","7543","8142","9225","9479","9488","9500","10218","10232","11557","11563","11628","11655","11668","11727","11792","11834","12487","12540","13379","13417","2449","3160","3634","4147","5995","6217","6904","7002","7588","8119","8126","8144","8146","9482","10927","11565","11667","11786","12501","12508","12512","12529","12574","12718","13322","13337","13345","5022","5947","6485","6794","7523","7600","7841","8121","8137","8267","8323","8329","9487","9753","10222","10236","11560","11575","11624","12185","12489","13311","13347","13353","13394","1373","2216","3451","4070","4081","4217","4960","5967","6770","6801","6949","7594","7611","8134","8154","8395","9224","9493","9756","10229","10885","10891","11577","11625","12533","13296","13305","13833","2747","3214","4943","5843","5849","5850","5872","5927","6118","8125","8131","8132","8183","8228","8339","8676","9228","9501","9502","11630","11646","11656","11762","12491","12506","12511","12522","12567","13273","13289","13297","13319","13324","13411","13419","1945","2227","4035","4039","5045","6806","8148","8266","9511","9754","10859","11566","11583","11603","11739","12455","12492","12507","12524","12617","13281","13288","13421","13423","1433","3172","421","4983","5859","6797","7839","8112","8150","8210","8289","8330","9221","9226","9484","10213","11576","11584","11586","11604","11638","12509","12578","13269","13298","13371","2020","2505","2617","3233","3321","4046","4866","5001","5332","5944","7726","8151","8161","8167","9229","9504","9997","11620","12474","12490","12517","12536","13293","13363","13376","13377","13405","13413","1466","2133","4017","4199","5892","6803","7016","7042","7525","7562","7564","7569","7648","7672","8138","8155","8205","9757","9758"]},{"league":{"league_id":"1356458641711964160","name":"League of ordinary gentlemen","roster_positions":["QB","RB","RB","WR","WR","TE","FLEX","FLEX","SUPER_FLEX"],"settings":{"playoff_week_start":15,"playoff_teams":6,"league_average_match":1,"last_scored_leg":13,"daily_waivers":0,"waiver_day_of_week":2}},"users":[["731308399656017920","ProppaTopShotta","Mr. Back to Back"],["731320717962010624","KingDain33","Josh's Disciples"],["731522954181087232","10potatoes","Spud"],["734066003402719232","Ramhouse","Ramhouse Ravens"],["734203334155718656","HiSpeedChase",""],["740391159553232896","BIGZEE84","ZEE'S BABA YAGAS"],["740391181724336128","jleger",""],["740391314117525504","fresheddie","The Poverty Franchise"],["741059764762660864","lsimonis","Friday Night Lights"],["865232374672281600","Eldutche","Geaux Burreaux"],["1000111807941431296","PhieniaC",""],["1126352358998405120","Jstrat12",""]],"rosters":[[1,"734066003402719232",19,7,1569.88],[2,"734203334155718656",13,13,1449.58],[3,"731320717962010624",22,4,1736.66,["4984","8138","13345","7569","8112","8210","8144","4983","11563"],["11562","11563","11575","12474","12487","12490","13275","13345","13424","13477","2133","4199","421","4983","4984","6803","7569","7588","8112","8130","8138","8144","8210","9480"]],[4,"741059764762660864",15,11,1491.38],[5,"1126352358998405120",5,21,1279.4],[6,"740391159553232896",22,4,1709.58],[7,"731308399656017920",3,23,1009.5],[8,"865232374672281600",12,14,1319.22],[9,"740391314117525504",8,18,1163.8],[10,"731522954181087232",15,11,1441.54],[11,"1000111807941431296",16,10,1644.0],[12,"740391181724336128",6,20,1318.32]],"matchups":[[1,2,11.8],[2,4,6.54,["1166","6790","5850","2449","8148","4217","7525","8134","13298"],[6.54,0,0,0,0,0,0,0,0]],[3,4,0,["4984","8138","13345","7569","8112","8210","8144","4983","11563"],[0,0,0,0,0,0,0,0,0]],[4,1,0],[5,3,0],[6,6,0],[7,2,0],[8,6,5.5],[9,1,0],[10,5,0],[11,5,4.82],[12,3,17.8]],"rostered":["10226","11557","12489","12506","12517","12545","12718","13268","13281","13302","13311","13322","3198","3257","4034","4137","5995","6794","7021","7523","7564","829","9509","11624","1166","12481","12495","13276","13298","2449","3214","4217","5022","5846","5849","5850","5892","6790","7525","8134","8148","9756","11562","11563","11575","12474","12487","12490","13275","13345","13424","13477","2133","4199","421","4983","4984","6803","7569","7588","8112","8130","8138","8144","8210","9480","10222","10859","11625","11646","12494","12509","12534","12536","13301","13349","1373","3294","4881","5859","6813","7526","7591","8131","8150","8161","8167","8228","10218","10219","11577","11583","11604","11628","11638","12501","12522","12524","12533","13264","13269","13293","13346","13347","13353","13402","13414","1466","3321","8121","9502","9758","11584","11586","11603","11729","12492","12518","12520","13317","13425","13602","2216","4018","4943","6797","6801","8122","8146","8183","9224","9226","9488","9506","9997","11647","11783","11834","12493","12497","12508","12535","12542","13297","13329","13338","13380","13416","13417","13419","13421","4035","4892","4972","6130","7600","8126","8142","9482","10213","11559","11566","11576","11631","11632","12469","12499","13279","13405","13411","13533","19","2307","2505","6770","7553","7567","7611","8137","8154","9501","10229","10232","11435","11565","11579","11610","11620","12483","13272","13278","13285","13287","13303","13330","13670","5927","6804","6806","6819","8110","8132","8205","9229","9487","10236","11560","11589","11627","11635","12519","12526","13274","13286","13337","4147","4866","4993","5870","5947","5967","6826","7547","8151","9225","9228","9500","9753","10235","11199","11292","11648","12514","12527","13289","13296","13305","13320","1479","3163","3976","5001","5854","5872","6786","7527","7543","7594","9221","9754","11564","11630","12482","12484","12507","12511","12512","12529","13288","13294","13394","4017","4046","5012","5844","6904","8136","8155","8408","9484","9493","9511"]}],"trending":{"adds":[["12472",534696],["12469",226500],["9480",72414],["11729",65275],["8205",54056],["CLE",51086],["13269",42448],["13276",40944],["6083",39010],["11643",37726],["LV",36684],["12524",34656],["12718",32733],["12492",31648],["10213",31110],["8111",26406],["11435",26325],["10218",23142],["JAX",22134],["3271",21753],["2020",21728],["9482",21681],["2505",21114],["12520",20918],["1264",20646]],"drops":[["6130",133650],["10219",83799],["5892",58410],["13322",56798],["WAS",38248],["11729",37604],["9506",36945],["11435",36747],["13281",36072],["2505",33858],["12540",31320],["8205",29856],["7553",29540],["11533",28210],["13285",28190],["5995",27990],["13286",27729],["11783",27080],["13337",26505],["4035",26168],["9502",22664],["9482",22527],["13394",21518],["12545",20304],["6783",20178]]}};
+
+const API='https://api.sleeper.app/v1';
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f2=n=>(Math.round(n*100)/100).toFixed(2);
+const rec=(w,l,t)=>w+'-'+l+(t?'-'+t:'');
+const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const sleeperLink=id=>'https://sleeper.com/leagues/'+encodeURIComponent(id);
+
+/* The saved snapshot is stored compactly; expand it to the same shape Sleeper's API returns. */
+function expandSnap(s){
+  return {fetchedAt:s.fetchedAt,username:s.username,userId:s.userId,state:s.state,live:false,trending:s.trending,
+    schedule:s.schedule.map(([home,away,status,date])=>({home,away,status,date})),
+    players:Object.fromEntries(Object.entries(s.players).map(([id,[n,p,t,inj]])=>[id,{n,p,t,inj}])),
+    leagues:s.leagues.map(L=>({league:L.league,
+      users:L.users.map(([user_id,display_name,team_name,is_owner])=>({user_id,display_name,is_owner:!!is_owner,metadata:{team_name}})),rostered:L.rostered,
+      rosters:L.rosters.map(([roster_id,owner_id,wins,losses,pf,starters,players])=>({roster_id,owner_id,starters:starters||[],players:players||null,settings:{wins,losses,ties:0,fpts:Math.floor(pf),fpts_decimal:Math.round((pf-Math.floor(pf))*100)}})),
+      matchups:L.matchups.map(([roster_id,matchup_id,points,starters,starters_points])=>({roster_id,matchup_id,points,starters:starters||[],starters_points:starters_points||[]}))}))};
+}
+
+let playerCache=null,playerCacheAt=0;
+async function loadLive(name){
+  const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),12000);
+  const j=u=>fetch(u,{cache:'no-store',signal:ctl.signal}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
+  try{
+    const u=await j(API+'/user/'+encodeURIComponent(name));
+    if(!u||!u.user_id)throw new Error('no user');
+    const st=await j(API+'/state/nfl');
+    const week=st.display_week||st.week;
+    const ls=await j(API+'/user/'+u.user_id+'/leagues/nfl/'+st.season);
+    const leagues=await Promise.all(ls.filter(l=>l.status==='in_season'||l.status==='post_season'||l.status==='complete').map(async l=>{
+      const [users,rosters,matchups]=await Promise.all([j(API+'/league/'+l.league_id+'/users'),j(API+'/league/'+l.league_id+'/rosters'),j(API+'/league/'+l.league_id+'/matchups/'+week).catch(()=>[])]);
+      return {league:l,users,rosters,matchups:matchups||[]};
+    }));
+    if(!playerCache||Date.now()-playerCacheAt>6*3600e3){
+      clearTimeout(to);
+      const raw=await fetch(API+'/players/nfl').then(r=>r.json());
+      const pc={};for(const id in raw){const p=raw[id];pc[id]={n:p.full_name||((p.first_name||'')+' '+(p.last_name||'')).trim()||id,p:p.position,t:p.team,inj:p.injury_status}}
+      playerCache=pc;playerCacheAt=Date.now();
+    }
+    const sch=await fetch('https://api.sleeper.com/schedule/nfl/regular/'+st.season).then(r=>r.json()).catch(()=>[]);
+    const tr=async k=>((await fetch(API+'/players/nfl/trending/'+k+'?lookback_hours=24&limit=25').then(r=>r.json()).catch(()=>[]))||[]).map(x=>[String(x.player_id),x.count]);
+    const trending={adds:await tr('add'),drops:await tr('drop')};
+    return {fetchedAt:new Date().toISOString(),username:name,userId:u.user_id,live:true,
+      trending,state:{week,season:st.season},schedule:(sch||[]).filter(g=>+g.week===+week),players:playerCache,leagues};
+  }finally{clearTimeout(to)}
+}
+
+/* Turn raw league data into what each part of the page needs. */
+function build(d){
+  const week=d.state.week,games={};
+  for(const g of d.schedule){games[g.home]=g;games[g.away]=g}
+  const haveSched=d.schedule.length>0;
+  const pl=id=>d.players[id]||null;
+  const pname=id=>{const p=pl(id);return p?p.n:(isNaN(id)?id+' D/ST':'Player '+id)};
+  const done=(id,pt)=>{const p=pl(id);if(!p)return pt>0;const g=games[p.t];if(g)return g.status==='complete';return haveSched};
+  const gday=g=>{const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(g.date||'');return m?['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(+m[1],m[2]-1,+m[3]).getDay()]:'Upcoming'};
+  const short=n=>{const i=n.indexOf(' ');return i>0&&!/D\/ST$/.test(n)?n[0]+'. '+n.slice(i+1):n};
+  const cell=(m,i)=>{const id=(m.starters||[])[i],pts=+((m.starters_points||[])[i]||0);
+    if(!id||id==='0')return{n:'Empty',pos:'',t:'',pts:0,st:'',empty:true};
+    const p=pl(id),g=p&&games[p.t];
+    const st=!p?(pts>0?'Final':''):!p.t?'No team':!g?(haveSched?'Bye':''):g.status==='complete'?'Final':g.status==='in_progress'?'Playing':gday(g);
+    const inj=p&&p.inj&&!/^(Final)$/.test(st)?String(p.inj):'';
+    return{n:short(pname(id)),pos:p?p.p:'',t:p?p.t||'':'',pts,st,inj};};
+  const SL={FLEX:'FLX',SUPER_FLEX:'SF',IDP_FLEX:'IDP',REC_FLEX:'WRT',WRRB_FLEX:'W/R'};
+  const out=[];
+  for(const L of d.leagues){
+    const lg=L.league,s=lg.settings||{};
+    const users=Object.fromEntries(L.users.map(u=>[u.user_id,u]));
+    const tname=r=>{const u=users[r.owner_id];return u?((u.metadata&&u.metadata.team_name)||u.display_name):'Team '+r.roster_id};
+    const mine=L.rosters.find(r=>r.owner_id===d.userId||(r.co_owners||[]).includes(d.userId));
+    if(!mine)continue;
+    const items=[];
+    /* Action items: lineup problems that can still be fixed. */
+    const slots=(lg.roster_positions||[]).filter(p=>p!=='BN');
+    const myM=L.matchups.find(m=>m.roster_id===mine.roster_id);
+    const starters=(myM&&myM.starters&&myM.starters.length?myM.starters:mine.starters)||[];
+    const check=st=>{const res=[];slots.forEach((slot,i)=>{
+      const id=st[i],sl=slot.replace('_',' ');
+      if(!id||id==='0'){res.push({lvl:'hi',slot:sl,n:'',why:'empty'});return}
+      const p=pl(id);if(!p)return;
+      const g=games[p.t];
+      if(g&&g.status!=='pre_game')return;
+      if(!p.t){res.push({lvl:'hi',slot:sl,n:p.n,why:'has no NFL team'});return}
+      if(haveSched&&!g){res.push({lvl:'hi',slot:sl,n:p.n,why:'is on bye ('+p.t+')'});return}
+      const inj=p.inj||'';
+      if(/^(Out|IR|Sus|PUP|NA)/i.test(inj))res.push({lvl:'hi',slot:sl,n:p.n,why:'is '+inj});
+      else if(/^Doubt/i.test(inj))res.push({lvl:'mid',slot:sl,n:p.n,why:'is Doubtful'});
+      else if(/^Quest/i.test(inj))res.push({lvl:'lo',slot:sl,n:p.n,why:'is Questionable'});
+    });return res};
+    for(const c of check(starters))items.push({lvl:c.lvl,t:c.why==='empty'?'Empty '+c.slot+' spot in your lineup':c.n+' '+c.why+(c.lvl==='lo'?', worth a check before kickoff':c.lvl==='hi'?' and in your lineup':'')});
+    /* Commissioner check: every team's starters */
+    let commish=null;
+    const meU=users[d.userId];
+    if(meU&&meU.is_owner){
+      commish=L.matchups.filter(m=>m.starters&&m.starters.length).map(m=>{const r=L.rosters.find(x=>x.roster_id===m.roster_id)||{roster_id:m.roster_id};const u=users[r.owner_id];
+        return {team:tname(r),mgr:u?u.display_name:'',me:r===mine,issues:check(m.starters)}}).sort((a,b)=>a.team.localeCompare(b.team));
+    }
+    /* Waiver radar */
+    const tr=d.trending||{adds:[],drops:[]};
+    const rostered=new Set(L.rostered||L.rosters.flatMap(r=>r.players||[]));
+    const ELIG={FLEX:['RB','WR','TE'],REC_FLEX:['WR','TE'],WRRB_FLEX:['RB','WR'],SUPER_FLEX:['QB','RB','WR','TE'],IDP_FLEX:['DL','LB','DB']};
+    const POSMAP={DE:'DL',DT:'DL',NT:'DL',OLB:'LB',ILB:'LB',CB:'DB',S:'DB',SS:'DB',FS:'DB'};
+    const usable=new Set((lg.roster_positions||[]).filter(x=>x!=='BN'&&x!=='IR').flatMap(x=>ELIG[x]||[x]));
+    const fits=id=>{if(isNaN(id))return usable.has('DEF');const q=pl(id);if(!q||!q.p)return false;return usable.has(POSMAP[q.p]||q.p)};
+    const radar=tr.adds.filter(([id])=>!rostered.has(id)&&fits(id)).slice(0,8).map(([id,c])=>({...(pl(id)||{n:pname(id)}),c}));
+    const myPlayers=new Set(mine.players||[]);
+    const dropping=tr.drops.filter(([id])=>myPlayers.has(id)).map(([id,c])=>({...(pl(id)||{n:pname(id)}),c}));
+    if(s.daily_waivers===0&&s.waiver_day_of_week!=null){
+      const wd=(s.waiver_day_of_week+1)%7,today=new Date().getDay();
+      if(today===wd||(today+1)%7===wd)items.push({lvl:'mid',t:'Waivers run '+(today===wd?'today':DAYS[wd])+'. Get your claims in.'});
+    }
+    /* Matchup */
+    let match=null;
+    if(myM){
+      const oppM=L.matchups.find(m=>m.matchup_id===myM.matchup_id&&m.roster_id!==myM.roster_id&&myM.matchup_id!=null);
+      const left=m=>(m.starters||[]).filter((id,i)=>id&&id!=='0'&&!done(id,(m.starters_points||[])[i]||0)).length;
+      const oppR=oppM&&L.rosters.find(r=>r.roster_id===oppM.roster_id);
+      const lslots=(lg.roster_positions||[]).filter(p=>p!=='BN');
+      match={rows:lslots.map((sl,i)=>({sl:SL[sl]||sl,a:cell(myM,i),b:oppM?cell(oppM,i):null})),me:{name:tname(mine),pts:+myM.points||0,left:left(myM)},opp:oppM?{name:tname(oppR),rec:rec(oppR.settings.wins,oppR.settings.losses,oppR.settings.ties),pts:+oppM.points||0,left:left(oppM)}:null};
+      if(s.league_average_match){
+        const all=L.matchups.map(m=>+m.points||0).sort((a,b)=>b-a);
+        const n=all.length;match.medPts=n?(n%2?all[(n-1)/2]:(all[n/2-1]+all[n/2])/2):0;match.medRank=all.indexOf(match.me.pts)+1;match.teams=n;match.anyPts=all.some(v=>v>0);
+      }
+    }
+    /* Standings and clinch marks */
+    const k=s.league_average_match?2:1;
+    const start=s.playoff_week_start||99;
+    const finalThisWeek=(s.last_scored_leg||0)>=week;
+    const weeksLeft=Math.max(0,start-week-(finalThisWeek?1:0));
+    const pt=s.playoff_teams||6;
+    const byes=({3:1,5:3,6:2,7:1})[pt]||0;
+    const rows=L.rosters.map(r=>{const st=r.settings||{};const W=st.wins||0;return{rid:r.roster_id,name:tname(r),W,L:st.losses||0,T:st.ties||0,pf:(st.fpts||0)+(st.fpts_decimal||0)/100,maxW:W+weeksLeft*k,me:r===mine}})
+      .sort((a,b)=>b.W-a.W||b.pf-a.pf);
+    const clinched=(t,n)=>rows.filter(o=>o!==t&&o.maxW>=t.W).length<n;
+    const elim=(t,n)=>rows.filter(o=>o!==t&&o.W>t.maxW).length>=n;
+    rows.forEach((t,i)=>{t.seed=i+1;
+      t.st=clinched(t,1)?['#1 seed','in']:byes&&clinched(t,byes)?['Bye','in']:clinched(t,pt)?['In','in']:elim(t,pt)?['Out','out']:['Alive','alive'];
+      t.c1=clinched(t,1);t.cb=byes&&clinched(t,byes);t.cp=clinched(t,pt);t.e1=elim(t,1);t.eb=byes&&elim(t,byes);t.ep=elim(t,pt);});
+    const me=rows.find(r=>r.me);
+    let sum='';
+    const inPost=week>=start;
+    if(inPost)sum='The regular season is over. Your final seed was '+me.seed+'. The bracket lives in Sleeper.';
+    else{
+      if(me.c1)sum='You\'ve locked up the #1 seed.';
+      else if(me.cb){sum='You\'ve clinched a first-round bye.';}
+      else if(me.cp)sum='You\'re in the playoffs.';
+      else if(me.ep)sum='You\'re out of the playoff race this year.';
+      else sum='You\'re seed '+me.seed+' and still alive for the playoffs.';
+      if(!me.c1&&!me.e1&&me.cp){
+        const rivals=rows.filter(o=>!o.me&&o.maxW>=me.W);
+        if(rivals.length===1){
+          const r=rivals[0];
+          if(r.W===me.W){const gap=me.pf-r.pf;sum+=' The #1 seed is between you and '+r.name+', both '+rec(me.W,me.L,me.T)+'. '+(gap>=0?'You lead on points for by '+f2(gap):'They lead on points for by '+f2(-gap))+', which Sleeper uses to break a tie.'}
+          else sum+=' Only '+r.name+' can still catch you for the #1 seed.';
+        }
+      }
+      if(me.ep&&match&&match.opp){const o=rows.find(r=>r.name===match.opp.name);if(o&&!o.cp&&!o.ep)sum+=' Your opponent, '+o.name+', still needs a win, so you can play spoiler.'}
+      if(weeksLeft===1)sum+=' This is the last regular-season week, so seeding is settled after this weekend.';
+      const settled=rows.every(r=>r.cp||r.ep);
+      if(settled&&!me.ep)sum+=' All '+pt+' playoff teams are set; only the order is left.';
+      else if(settled)sum+=' All '+pt+' playoff spots are already taken.';
+    }
+    out.push({id:lg.league_id,name:lg.name,items,match,rows,pt,sum,median:!!s.league_average_match,commish,radar,dropping,hasTrend:tr.adds.length>0});
+  }
+  const anyLive=d.schedule.some(g=>g.status==='in_progress');
+  return {leagues:out,week,anyLive};
+}
+
+function pcell(c,side){
+  if(!c)return '<div class="pc '+side+'"></div>';
+  if(c.empty)return '<div class="pc '+side+' emp"><span class="pn">Empty</span></div>';
+  const info=[c.pos,c.t,c.st].filter(Boolean).join(' · ');
+  const inj=c.inj?' <i class="inj">'+esc(c.inj.slice(0,c.inj==='IR'?2:1).toUpperCase())+'</i>':'';
+  return '<div class="pc '+side+'"><div><span class="pn">'+esc(c.n)+inj+'</span><small>'+esc(info)+'</small></div><span class="pp'+(c.st==='Final'||c.st==='Playing'||c.pts?'':' dim')+'">'+f2(c.pts)+'</span></div>';
+}
+function lineup(x){
+  if(!x.rows||!x.rows.length)return '';
+  return '<div class="lu">'+x.rows.map(r=>pcell(r.a,'a')+'<div class="sl">'+esc(r.sl)+'</div>'+pcell(r.b,'b')).join('')+'</div>';
+}
+const OPEN_KEY='ffdash-open';
+let openState={};try{openState=JSON.parse(localStorage.getItem(OPEN_KEY)||'{}')||{}}catch(e){}
+function card(k,title,line,lineCls,body,lid,defOpen){
+  const o=k in openState?openState[k]:defOpen;
+  return '<details class="card" data-k="'+esc(k)+'"'+(o?' open':'')+'><summary><div class="lg"><h3>'+esc(title)+'</h3><span class="chev" aria-hidden="true"></span></div><p class="line '+(lineCls||'')+'">'+esc(line)+'</p></summary><div class="body">'+body+
+    (lid?'<a class="open" href="'+sleeperLink(lid)+'" target="_blank" rel="noopener">Open in Sleeper ›</a>':'')+'</div></details>';
+}
+function render(m,d,failed){
+  const all=[];m.leagues.forEach(L=>L.items.forEach(it=>all.push({...it,L})));
+  const urgent=all.filter(i=>i.lvl!=='lo');
+  $('title').textContent=m.leagues.length?(urgent.length?urgent.length+(urgent.length===1?' thing needs you':' things need you'):'You\'re set'):'No active leagues found';
+  $('sub').textContent=m.leagues.length?('Week '+m.week+' across '+m.leagues.length+' Sleeper league'+(m.leagues.length===1?'':'s')+'. '+(urgent.length?'Fix these before kickoff.':'No starter is listed as out, doubtful or on bye.')):'Sleeper shows no in-season leagues for '+d.username+'.';
+  const order={hi:0,mid:1,lo:2};
+  all.sort((a,b)=>order[a.lvl]-order[b.lvl]);
+  $('inbox').innerHTML=(all.length?all:m.leagues.map(L=>({lvl:'ok',t:'Lineup looks good',L}))).map(i=>
+    '<li class="'+i.lvl+'"><span class="dot"></span><div><b>'+esc(i.t)+'</b><small>'+esc(i.L.name)+'</small>'+(i.lvl==='ok'?'':'<br><a href="'+sleeperLink(i.L.id)+'" target="_blank" rel="noopener">Fix in Sleeper ›</a>')+'</div></li>').join('');
+  /* Commissioner check */
+  const cl=m.leagues.filter(L=>L.commish);
+  $('cwrap').hidden=!cl.length;
+  $('commish').innerHTML=cl.map(L=>{
+    const bad=L.commish.filter(t=>t.issues.some(i=>i.lvl!=='lo')),q=L.commish.flatMap(t=>t.issues.filter(i=>i.lvl==='lo').map(i=>({...i,team:t.team})));
+    const head=bad.length?bad.length+(bad.length===1?' lineup needs a look':' lineups need a look'):'All '+L.commish.length+' lineups are set';
+    const fmt=i=>i.why==='empty'?'Empty '+i.slot+' spot':i.slot+' '+i.n+' '+i.why;
+    const body=(bad.length?'<ul class="cl">'+bad.map(t=>'<li><b>'+esc(t.team)+'</b> <small>'+esc(t.mgr)+(t.me?' (you)':'')+'</small>'+t.issues.filter(i=>i.lvl!=='lo').map(i=>'<span class="iss">'+esc(fmt(i))+'</span>').join('')+'</li>').join('')+'</ul>':'<p class="note">No starter in any lineup is listed as out, on IR, doubtful or on bye, and no spots are empty.</p>')+
+      (q.length?'<details class="sub" data-k="q'+esc(L.id)+'"'+(openState['q'+L.id]?' open':'')+'><summary>'+q.length+' Questionable starter'+(q.length===1?'':'s')+' to keep an eye on</summary><ul class="cl">'+q.map(i=>'<li>'+esc(i.n)+' <small>'+esc(i.slot+' · '+i.team)+'</small></li>').join('')+'</ul></details>':'');
+    return card('c'+L.id,L.name,head,bad.length?'bad':'good',body,L.id,bad.length>0);
+  }).join('');
+  /* Matchups */
+  $('matchups').innerHTML=m.leagues.map(L=>{
+    const x=L.match;
+    if(!x)return card('m'+L.id,L.name,'No matchup this week','','',L.id,false);
+    let tag='',cls='';
+    if(!x.opp){tag='Bye this week'}
+    else{const fin=x.me.left===0&&x.opp.left===0,dd=x.me.pts-x.opp.pts;
+      if(fin){tag=dd>0?'Final: won':dd<0?'Final: lost':'Final: tied';cls=dd>0?'w':dd<0?'l':''}
+      else if(x.me.pts===0&&x.opp.pts===0)tag='Not started';
+      else{tag=dd>0?'Winning by '+f2(dd):dd<0?'Losing by '+f2(-dd):'Tied';cls=dd>0?'w':dd<0?'l':''}}
+    const side=(t,me)=>'<div class="side"><span class="nm'+(me?' me':'')+'">'+esc(t.name)+'</span><span class="num">'+f2(t.pts)+'</span><small>'+(t.rec?esc(t.rec)+' · ':'')+t.left+' still to play</small></div>';
+    let med='';
+    if(L.median){const dm=x.me.pts-x.medPts,fin=x.me.left===0&&x.opp&&x.opp.left===0;
+      const mt=!x.anyPts?'Not started':fin?(dm>0?'Final: won':dm<0?'Final: lost':'Final: tied'):(dm>0?'Above by '+f2(dm):dm<0?'Below by '+f2(-dm):'Even');
+      med='<div class="side med"><span class="nm">League median</span><span class="num">'+f2(x.medPts)+'</span><small>'+esc(mt)+' · you rank '+x.medRank+' of '+x.teams+' so far · top half gets a win</small></div>';}
+    const line=x.opp?f2(x.me.pts)+' to '+f2(x.opp.pts)+' vs '+x.opp.name+' · '+tag:tag;
+    return card('m'+L.id,L.name,line,cls,side(x.me,true)+(x.opp?side(x.opp,false):'')+'<span class="tag '+cls+'">'+esc(tag)+'</span>'+med+lineup(x),L.id,true);
+  }).join('');
+  /* Waiver radar */
+  $('radar').innerHTML=m.leagues.map(L=>{
+    if(!L.hasTrend)return card('w'+L.id,L.name,'Trending data isn\'t available right now','','',null,false);
+    const row=(p,lab)=>'<li><span><b>'+esc(p.n)+'</b>'+(p.inj?' <i class="inj">'+esc(String(p.inj).slice(0,1))+'</i>':'')+'<small>'+esc([p.p,p.t].filter(Boolean).join(' · '))+'</small></span><span class="cnt">'+Number(p.c).toLocaleString()+' '+lab+'</span></li>';
+    const line=(L.radar.length?L.radar.length+' trending add'+(L.radar.length===1?'':'s')+' still free':'No trending adds free')+(L.dropping.length?' · '+L.dropping.length+' of yours trending down':'');
+    const body=(L.radar.length?'<p class="lbl">Trending adds still free in this league</p><ul class="rl">'+L.radar.map(p=>row(p,'adds')).join('')+'</ul>':'<p class="note">None of Sleeper\'s top 25 trending adds are free agents here.</p>')+
+      (L.dropping.length?'<p class="lbl">Your players being dropped across Sleeper</p><ul class="rl">'+L.dropping.map(p=>row(p,'drops')).join('')+'</ul>':'');
+    return card('w'+L.id,L.name,line,'',body,L.id,false);
+  }).join('');
+  /* Playoffs */
+  $('playoffs').innerHTML=m.leagues.map(L=>{
+    const me=L.rows.find(r=>r.me);
+    const line=me?'Seed '+me.seed+' · '+rec(me.W,me.L,me.T)+' · '+({'#1 seed':'#1 seed clinched','Bye':'Bye clinched','In':'Playoffs clinched','Out':'Eliminated','Alive':'Still alive'})[me.st[0]]:'';
+    const body='<p class="sum">'+esc(L.sum)+'</p><table><thead><tr><th>#</th><th>Team</th><th class="r">Record</th><th class="r">Status</th></tr></thead><tbody>'+
+      L.rows.map(r=>'<tr class="'+(r.me?'me ':'')+(r.seed===L.pt?'cut':'')+'"><td>'+r.seed+'</td><td>'+esc(r.name)+'<small>'+f2(r.pf)+' pts for</small></td><td class="r">'+esc(rec(r.W,r.L,r.T))+'</td><td class="r"><span class="st '+r.st[1]+'">'+esc(r.st[0])+'</span></td></tr>').join('')+
+      '</tbody></table><p class="note">The dashed line is the playoff cut. Top '+L.pt+' make it.</p>';
+    return card('p'+L.id,L.name,line,me&&me.st[1]==='in'?'w':'',body,L.id,false);
+  }).join('');
+  const t=new Date(d.fetchedAt).toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'});
+  const tt=new Date(d.fetchedAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'});
+  $('when').textContent=d.live?(failed?'Couldn\'t reach Sleeper just now · showing data from '+tt+' · trying again every minute':'Live from Sleeper · updated '+tt+' · refreshes every minute'):'Saved snapshot from '+t+' · not live, this page couldn\'t reach Sleeper';
+  $('when').className=d.live&&!failed?'':'stale';
+}
+document.addEventListener('toggle',e=>{const el=e.target;if(!el.matches||!el.matches('details[data-k]'))return;openState[el.dataset.k]=el.open;try{localStorage.setItem(OPEN_KEY,JSON.stringify(openState))}catch(x){}},true);
+
+/* Reload from Sleeper every minute while the page is open and visible.
+   If a live load fails, keep the last live data; the saved snapshot is only used before any live load has worked. */
+const EVERY=60e3;
+let timer=null,busy=false,lastLive=null;
+async function refresh(){
+  if(busy)return;busy=true;$('refresh').classList.add('spin');
+  let d,failed=false;
+  try{d=await loadLive(SNAP.username);lastLive=d}catch(e){failed=true;d=lastLive||expandSnap(SNAP)}
+  try{render(build(d),d,failed)}catch(e){$('title').textContent='Something went wrong';$('sub').textContent='The dashboard could not read the league data.'}
+  busy=false;$('refresh').classList.remove('spin');
+  clearTimeout(timer);
+  timer=setTimeout(()=>{if(document.visibilityState==='visible')refresh()},EVERY);
+}
+$('refresh').addEventListener('click',refresh);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh()});
+window.__ff={build,expandSnap,SNAP};
+refresh();
+}
+</script>
+</body></html>
