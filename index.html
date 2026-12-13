@@ -91,6 +91,15 @@ td small{display:block;color:var(--mut);font-size:13px;font-weight:400}
 footer{padding:22px 0 40px;color:var(--mut);font-size:14px}
 footer ul{padding-left:18px;margin:6px 0}
 .meta .stale{color:#ffb08f;font-weight:600}
+.car{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.car::-webkit-scrollbar{display:none}
+.car:focus-visible{outline:3px solid var(--acc);outline-offset:4px;border-radius:6px}
+.slide{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}
+.carnav{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px}
+.carnav button{font:700 22px Barlow,sans-serif;min-height:44px;min-width:56px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;cursor:pointer}
+.carnav button:disabled{opacity:.35;cursor:default}
+.carnav button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.carnav .pos{font-size:14px;color:var(--mut);font-weight:600}
 @media (prefers-reduced-motion:no-preference){.spin{animation:p 1s linear infinite}@keyframes p{50%{opacity:.4}}}
 </style></head><body>
 <header><div class="wrap">
@@ -102,6 +111,7 @@ footer ul{padding-left:18px;margin:6px 0}
 <main class="wrap">
 <section id="cwrap" hidden><h2>Commissioner check</h2><div class="grid" id="commish"></div></section>
 <section><h2>This week</h2><div class="grid" id="matchups"></div></section>
+<section id="owrap" hidden><h2>Around the league</h2><div class="grid" id="others"></div></section>
 <section><h2>Waiver radar</h2><div class="grid" id="radar"></div></section>
 <section><h2>Playoff picture</h2><div class="grid po" id="playoffs"></div></section>
 </main>
@@ -112,6 +122,7 @@ footer ul{padding-left:18px;margin:6px 0}
 <li>Injury status comes from Sleeper's player list. Check Sleeper before kickoff for late changes.</li>
 <li>Waiver radar uses Sleeper's top 25 trending adds and drops from the last 24 hours. Each league only shows positions it can start, so no kickers in a league without a K spot. Check the player is still free in Sleeper before you claim.</li>
 <li>When the page can reach Sleeper, it reloads your leagues every minute while it's open, and catches up as soon as you come back to it. Cards stay open or closed the way you left them.</li>
+<li>Around the league shows every other matchup this week, one per slide. Swipe or use the arrows to move between them.</li>
 <li>Clinch marks are cautious: a tie on record counts against you, since points for can still change.</li>
 </ul>
 </footer>
@@ -243,6 +254,25 @@ function build(d){
         const n=all.length;match.medPts=n?(n%2?all[(n-1)/2]:(all[n/2-1]+all[n/2])/2):0;match.medRank=all.indexOf(match.me.pts)+1;match.teams=n;match.anyPts=all.some(v=>v>0);
       }
     }
+    /* Other matchups in the league */
+    const others=[];
+    {
+      const oslots=(lg.roster_positions||[]).filter(p=>p!=='BN');
+      const oleft=mm=>(mm.starters||[]).filter((id,i)=>id&&id!=='0'&&!done(id,(mm.starters_points||[])[i]||0)).length;
+      const sideOf=mm=>{const r=L.rosters.find(x=>x.roster_id===mm.roster_id);const st=(r&&r.settings)||{};
+        return{name:r?tname(r):'Team '+mm.roster_id,rec:rec(st.wins||0,st.losses||0,st.ties||0),pts:+mm.points||0,left:oleft(mm),known:!!(mm.starters&&mm.starters.length)}};
+      const byM={};
+      for(const mm of L.matchups){if(mm.matchup_id==null)continue;(byM[mm.matchup_id]=byM[mm.matchup_id]||[]).push(mm)}
+      for(const key of Object.keys(byM).sort((a,b)=>a-b)){
+        if(myM&&+key===+myM.matchup_id)continue;
+        const [ma,mb]=byM[key];if(!ma||!mb)continue;
+        const a=sideOf(ma),b=sideOf(mb);
+        const rows=(a.known||b.known)?oslots.map((sl,i)=>({sl:SL[sl]||sl,a:a.known?cell(ma,i):null,b:b.known?cell(mb,i):null})):[];
+        const dd=a.pts-b.pts,fin=a.known&&b.known&&a.left===0&&b.left===0,lead=dd>0?a.name:b.name;
+        const tag=fin?(dd===0?'Final: tied':'Final: '+lead+' won by '+f2(Math.abs(dd))):(a.pts===0&&b.pts===0)?'Not started':dd===0?'Tied':lead+' leads by '+f2(Math.abs(dd));
+        others.push({a,b,rows,tag});
+      }
+    }
     /* Standings and clinch marks */
     const k=s.league_average_match?2:1;
     const start=s.playoff_week_start||99;
@@ -281,7 +311,7 @@ function build(d){
       if(settled&&!me.ep)sum+=' All '+pt+' playoff teams are set; only the order is left.';
       else if(settled)sum+=' All '+pt+' playoff spots are already taken.';
     }
-    out.push({id:lg.league_id,name:lg.name,items,match,rows,pt,sum,median:!!s.league_average_match,commish,radar,dropping,hasTrend:tr.adds.length>0});
+    out.push({id:lg.league_id,name:lg.name,items,match,others,rows,pt,sum,median:!!s.league_average_match,commish,radar,dropping,hasTrend:tr.adds.length>0});
   }
   const anyLive=d.schedule.some(g=>g.status==='in_progress');
   return {leagues:out,week,anyLive};
@@ -298,6 +328,23 @@ function lineup(x){
   if(!x.rows||!x.rows.length)return '';
   return '<div class="lu">'+x.rows.map(r=>pcell(r.a,'a')+'<div class="sl">'+esc(r.sl)+'</div>'+pcell(r.b,'b')).join('')+'</div>';
 }
+function sideHtml(t){return '<div class="side"><span class="nm">'+esc(t.name)+'</span><span class="num">'+f2(t.pts)+'</span><small>'+esc(t.rec)+(t.known?' · '+t.left+' still to play':'')+'</small></div>'}
+const carPos={};
+function carGo(c){const i=carPos[c.dataset.k]||0;if(c.clientWidth)c.scrollLeft=i*c.clientWidth}
+function wireCars(){
+  document.querySelectorAll('.car').forEach(c=>{
+    const n=c.children.length,box=c.parentNode,pos=box.querySelector('.pos'),pv=box.querySelector('.cprev'),nx=box.querySelector('.cnext');
+    const show=i=>{pos.textContent=(i+1)+' of '+n;pv.disabled=i<=0;nx.disabled=i>=n-1};
+    const upd=()=>{if(!c.clientWidth)return;const i=Math.max(0,Math.min(n-1,Math.round(c.scrollLeft/c.clientWidth)));carPos[c.dataset.k]=i;show(i)};
+    carPos[c.dataset.k]=Math.min(carPos[c.dataset.k]||0,n-1);
+    carGo(c);show(carPos[c.dataset.k]);
+    c.addEventListener('scroll',()=>{clearTimeout(c._t);c._t=setTimeout(upd,60)},{passive:true});
+    const step=d=>{const i=Math.max(0,Math.min(n-1,(carPos[c.dataset.k]||0)+d));carPos[c.dataset.k]=i;show(i);c.scrollTo({left:i*c.clientWidth,behavior:'smooth'})};
+    pv.addEventListener('click',()=>step(-1));nx.addEventListener('click',()=>step(1));
+    c.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();step(1)}else if(e.key==='ArrowLeft'){e.preventDefault();step(-1)}});
+  });
+}
+window.addEventListener('resize',()=>document.querySelectorAll('.car').forEach(carGo));
 const OPEN_KEY='ffdash-open';
 let openState={};try{openState=JSON.parse(localStorage.getItem(OPEN_KEY)||'{}')||{}}catch(e){}
 function card(k,title,line,lineCls,body,lid,defOpen){
@@ -343,6 +390,16 @@ function render(m,d,failed){
     const line=x.opp?f2(x.me.pts)+' to '+f2(x.opp.pts)+' vs '+x.opp.name+' · '+tag:tag;
     return card('m'+L.id,L.name,line,cls,side(x.me,true)+(x.opp?side(x.opp,false):'')+'<span class="tag '+cls+'">'+esc(tag)+'</span>'+med+lineup(x),L.id,true);
   }).join('');
+  /* Around the league */
+  const ol=m.leagues.filter(L=>L.others&&L.others.length);
+  $('owrap').hidden=!ol.length;
+  $('others').innerHTML=ol.map(L=>{
+    const n=L.others.length;
+    const slides=L.others.map((x,i)=>'<div class="slide" role="group" aria-label="Matchup '+(i+1)+' of '+n+'">'+sideHtml(x.a)+sideHtml(x.b)+'<span class="tag">'+esc(x.tag)+'</span>'+(x.rows.length?lineup(x):'<p class="note">Lineups show once the page loads live from Sleeper.</p>')+'</div>').join('');
+    const body='<div class="car" data-k="o'+esc(L.id)+'" tabindex="0" aria-label="Other matchups in '+esc(L.name)+'">'+slides+'</div><div class="carnav"><button type="button" class="cprev" aria-label="Previous matchup">‹</button><span class="pos">1 of '+n+'</span><button type="button" class="cnext" aria-label="Next matchup">›</button></div>';
+    return card('o'+L.id,L.name,n+' other matchup'+(n===1?'':'s')+' · swipe through them','',body,L.id,true);
+  }).join('');
+  wireCars();
   /* Waiver radar */
   $('radar').innerHTML=m.leagues.map(L=>{
     if(!L.hasTrend)return card('w'+L.id,L.name,'Trending data isn\'t available right now','','',null,false);
@@ -366,7 +423,7 @@ function render(m,d,failed){
   $('when').textContent=d.live?(failed?'Couldn\'t reach Sleeper just now · showing data from '+tt+' · trying again every minute':'Live from Sleeper · updated '+tt+' · refreshes every minute'):'Saved snapshot from '+t+' · not live, this page couldn\'t reach Sleeper';
   $('when').className=d.live&&!failed?'':'stale';
 }
-document.addEventListener('toggle',e=>{const el=e.target;if(!el.matches||!el.matches('details[data-k]'))return;openState[el.dataset.k]=el.open;try{localStorage.setItem(OPEN_KEY,JSON.stringify(openState))}catch(x){}},true);
+document.addEventListener('toggle',e=>{const el=e.target;if(!el.matches||!el.matches('details[data-k]'))return;openState[el.dataset.k]=el.open;try{localStorage.setItem(OPEN_KEY,JSON.stringify(openState))}catch(x){}if(el.open)el.querySelectorAll('.car').forEach(carGo)},true);
 
 /* Reload from Sleeper every minute while the page is open and visible.
    If a live load fails, keep the last live data; the saved snapshot is only used before any live load has worked. */
