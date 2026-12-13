@@ -290,12 +290,16 @@ function projPts(s,sc){
 }
 /* Share of an NFL game already played, from the game clock (half when the clock isn't known). */
 function played(g){if(!g||!g.period)return .5;if(g.period>4)return 1;return Math.max(0,Math.min(1,1-((4-g.period)*900+(+g.clock||0))/3600))}
+/* In-game projection, fitted to Sleeper's own live numbers on Dec 13 (matched three players within 0.05):
+   points so far, plus the share of the game left times what's left of the pregame projection
+   after taking off the points so far scaled by the share of the game played. */
+function liveProj(pts,pr,e){const rem=1-e;return pts+rem*Math.max(0,pr-e*pts)}
 const f1=n=>(Math.round(n*10)/10).toFixed(1);
 let DETAILS=[];
 function showPlayer(c){
   const info=[c.pos,[c.t,c.opp].filter(Boolean).join(' '),c.st].filter(Boolean).join(' · ');
   let h='<h3 id="pdn">'+esc(c.full||c.n)+'</h3><p class="pdm">'+esc(info)+'</p><p class="pdt">'+f2(c.pts)+' pts</p>';
-  if(c.proj!=null)h+='<p class="note" style="margin:-4px 0 10px">'+(c.live?'Live projection '+f2(c.pf)+' pts: '+f2(c.pts)+' so far, plus the part of the '+f2(c.proj)+'-point pregame projection that matches the time left in the game.':c.fin?'Pregame projection was '+f2(c.proj)+' pts.':'Sleeper projects '+f2(c.proj)+' pts in this league\'s scoring.')+'</p>';
+  if(c.proj!=null)h+='<p class="note" style="margin:-4px 0 10px">'+(c.live?'Live projection '+f2(c.pf)+' pts, from '+f2(c.pts)+' so far, the '+f2(c.proj)+'-point pregame projection and the time left in the game.':c.fin?'Pregame projection was '+f2(c.proj)+' pts.':'Sleeper projects '+f2(c.proj)+' pts in this league\'s scoring.')+'</p>';
   const bd=breakdown(c.sx,c.sc);
   if(!c.sx)h+='<p class="note">No stats yet. They show once this player\'s game starts.</p>';
   else{
@@ -338,7 +342,7 @@ function build(d){
     const inj=p&&p.inj&&!fin?String(p.inj):'';
     const sx=(d.stats||{})[id]||null;
     const pr=haveProj?projPts(proj[id]||null,sc):null;
-    const pf=!haveProj?null:fin||bye||(p&&!p.t)?pts:live?pts+(pr||0)*(1-played(g)):(pr||0);
+    const pf=!haveProj?null:fin||bye||(p&&!p.t)?pts:live?liveProj(pts,pr||0,played(g)):(pr||0);
     return{n:short(pname(id)),full:pname(id),pos:p?p.p:'',t:p?p.t||'':'',opp:oppTxt(g),pts,st,inj,sx,sc:sc||null,live,fin,proj:pr,pf,line:statLine(sx,p?p.p:(isNaN(id)?'DEF':''))};};
   const projSum=(rows,k)=>{if(!haveProj)return null;let t=0;for(const r of rows){const c=r[k];if(c&&!c.empty&&c.pf!=null)t+=c.pf}return t};
   const SL={FLEX:'FLX',SUPER_FLEX:'SF',IDP_FLEX:'IDP',REC_FLEX:'WRT',WRRB_FLEX:'W/R'};
