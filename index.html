@@ -68,6 +68,13 @@ details.card{align-self:start}
 .pc small{display:block;color:var(--mut);font-size:12px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pp{font:700 18px "Barlow Condensed",sans-serif;flex:none}
 .pp.dim{color:var(--mut)}
+.ppw{flex:none;text-align:right}.pc.b .ppw{text-align:left}
+.ppw small{font-size:11px}
+.pc small.wk{color:var(--ink);opacity:.75}
+.side .pj{color:var(--mut)}
+.tag.pj{background:transparent;border:1px solid var(--line);color:var(--mut);margin-left:6px}
+.rl .kt{flex:none;text-align:right;font-size:13px;font-weight:700;color:var(--ink)}
+.rl .kt small{font-weight:600}
 .big{font:700 24px "Barlow Condensed",sans-serif;margin:0 0 8px}.big.bad{color:var(--acc)}.big.good{color:var(--ok)}
 .cl,.rl{list-style:none;margin:0;padding:0}
 .cl li{padding:8px 0;border-top:1px solid var(--line)}
@@ -125,6 +132,7 @@ dialog#pd::backdrop{background:rgba(0,0,0,.55)}
 </div></header>
 <main class="wrap">
 <section id="cwrap" hidden><h2>Commissioner check</h2><div class="grid" id="commish"></div></section>
+<section id="watch" hidden><h2>Questionable watch</h2><div class="grid" id="qwatch"></div></section>
 <section><h2>This week</h2><div class="grid" id="matchups"></div></section>
 <section id="owrap" hidden><h2>Around the league</h2><div class="grid" id="others"></div></section>
 <section><h2>Waiver radar</h2><div class="grid" id="radar"></div></section>
@@ -155,6 +163,33 @@ function expandSnap(s){
 }
 
 let playerCache=null,playerCacheAt=0,statsCache=null,statsAt=0,statsWeek=null;
+let projCache=null,projAt=0,projWeek=null,espnCache=null,espnAt=0,espnWeek=null;
+/* Sleeper's own projections (the same numbers the Sleeper app shows). The api.sleeper.com list also carries
+   each player's current injury status, which is fresher than the once-every-6-hours player list. */
+const PPOS=['QB','RB','WR','TE','K','DEF','DL','LB','DB'];
+async function getProj(season,week){
+  const q=PPOS.map(p=>'position[]='+p).join('&');
+  const list=await fetch('https://api.sleeper.com/projections/nfl/'+season+'/'+week+'?season_type=regular&'+q,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+  if(Array.isArray(list)&&list.length){const pr={},inj={};for(const x of list){if(!x||x.player_id==null)continue;const id=String(x.player_id);pr[id]=x.stats||{};if(x.player&&typeof x.player==='object')inj[id]=x.player.injury_status||null}return{pr,inj}}
+  const obj=await fetch(API+'/projections/nfl/regular/'+season+'/'+week,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+  if(obj&&typeof obj==='object'&&!Array.isArray(obj))return{pr:obj,inj:null};
+  return null;
+}
+/* ESPN's scoreboard: opponent, kickoff time and live game clock for each NFL team this week. */
+const ESPN_FIX={WSH:'WAS'};
+async function getEspn(season,week){
+  const j=await fetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates='+season+'&seasontype=2&week='+week,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+  if(!j||!Array.isArray(j.events))return null;
+  const g={},ab=t=>{const a=t&&t.team&&t.team.abbreviation;return ESPN_FIX[a]||a};
+  for(const ev of j.events){
+    const c=(ev.competitions||[])[0];if(!c)continue;
+    const st=c.status||ev.status||{},ty=st.type||{};
+    const cs=c.competitors||[];if(cs.length!==2)continue;
+    const status=ty.state==='in'?'in_progress':ty.state==='post'?'complete':'pre_game';
+    for(const [a,b] of [[cs[0],cs[1]],[cs[1],cs[0]]])g[ab(a)]={opp:ab(b),home:a.homeAway==='home',start:ev.date||c.date||null,status,period:+st.period||0,clock:+st.clock||0,detail:ty.shortDetail||''};
+  }
+  return{g,bye:((j.week&&j.week.teamsOnBye)||[]).map(t=>ESPN_FIX[t.abbreviation]||t.abbreviation)};
+}
 /* Sleeper's weekly stats come either as an object keyed by player id or as a list of {player_id,stats}. */
 function normStats(raw){if(Array.isArray(raw)){const o={};for(const x of raw)if(x&&x.player_id)o[String(x.player_id)]=x.stats||{};return o}return raw&&typeof raw==='object'?raw:{}}
 async function loadLive(name){
@@ -180,14 +215,22 @@ async function loadLive(name){
     const tr=async k=>((await fetch(API+'/players/nfl/trending/'+k+'?lookback_hours=24&limit=25').then(r=>r.json()).catch(()=>[]))||[]).map(x=>[String(x.player_id),x.count]);
     const trending={adds:await tr('add'),drops:await tr('drop')};
     const wk=(sch||[]).filter(g=>+g.week===+week);
-    const gameOn=!wk.length||wk.some(g=>g.status==='in_progress');
+    const eg=()=>espnCache&&espnWeek===week?Object.values(espnCache.g):[];
+    const soon=()=>eg().some(g=>g.status==='in_progress'||(g.status==='pre_game'&&g.start&&Date.parse(g.start)-Date.now()<5*60e3&&Date.parse(g.start)-Date.now()>-4*3600e3));
+    if(!espnCache||espnWeek!==week||Date.now()-espnAt>((wk.some(g=>g.status==='in_progress')||soon())?50e3:10*60e3)){
+      const e=await getEspn(st.season,week);if(e){espnCache=e;espnAt=Date.now();espnWeek=week}
+    }
+    const gameOn=(!wk.length&&!eg().length)||wk.some(g=>g.status==='in_progress')||soon();
+    if(!projCache||projWeek!==week||Date.now()-projAt>10*60e3){
+      const pj=await getProj(st.season,week);if(pj){projCache=pj;projAt=Date.now();projWeek=week}
+    }
     if(!statsCache||statsWeek!==week||Date.now()-statsAt>(gameOn?50e3:10*60e3)){
       const raw=await fetch(API+'/stats/nfl/regular/'+st.season+'/'+week,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)
         ||await fetch('https://api.sleeper.com/stats/nfl/'+st.season+'/'+week+'?season_type=regular',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
       if(raw){statsCache=normStats(raw);statsAt=Date.now();statsWeek=week}
     }
     return {fetchedAt:new Date().toISOString(),username:name,userId:u.user_id,live:true,
-      trending,stats:statsCache||{},state:{week,season:st.season},schedule:(sch||[]).filter(g=>+g.week===+week),players:playerCache,leagues};
+      trending,stats:statsCache||{},proj:projCache&&projWeek===week?projCache.pr:{},projInj:projCache&&projWeek===week?projCache.inj:null,espn:espnCache&&espnWeek===week?espnCache:null,state:{week,season:st.season},schedule:(sch||[]).filter(g=>+g.week===+week),players:playerCache,leagues};
   }finally{clearTimeout(to)}
 }
 
@@ -235,10 +278,22 @@ function breakdown(s,sc){
   rows.sort((a,b)=>Math.abs(b.pts)-Math.abs(a.pts));
   return{rows,total};
 }
+/* Projected points for one player, scored with the league's own settings. */
+function projPts(s,sc){
+  if(!s)return null;
+  let t=0,hit=false;
+  if(sc)for(const k in sc){const v=+s[k],w=+sc[k];if(v&&w){t+=v*w;hit=true}}
+  if(!hit&&s.pts_ppr!=null)return +s.pts_ppr||0;
+  return t;
+}
+/* Share of an NFL game already played, from the game clock (half when the clock isn't known). */
+function played(g){if(!g||!g.period)return .5;if(g.period>4)return 1;return Math.max(0,Math.min(1,1-((4-g.period)*900+(+g.clock||0))/3600))}
+const f1=n=>(Math.round(n*10)/10).toFixed(1);
 let DETAILS=[];
 function showPlayer(c){
-  const info=[c.pos,c.t,c.st].filter(Boolean).join(' · ');
+  const info=[c.pos,[c.t,c.opp].filter(Boolean).join(' '),c.st].filter(Boolean).join(' · ');
   let h='<h3 id="pdn">'+esc(c.full||c.n)+'</h3><p class="pdm">'+esc(info)+'</p><p class="pdt">'+f2(c.pts)+' pts</p>';
+  if(c.proj!=null)h+='<p class="note" style="margin:-4px 0 10px">Sleeper projects '+f2(c.proj)+' pts in this league\'s scoring.</p>';
   const bd=breakdown(c.sx,c.sc);
   if(!c.sx)h+='<p class="note">No stats yet. They show once this player\'s game starts.</p>';
   else{
@@ -257,10 +312,18 @@ function showPlayer(c){
 }
 /* Turn raw league data into what each part of the page needs. */
 function build(d){
-  const week=d.state.week,games={};
-  for(const g of d.schedule){games[g.home]=g;games[g.away]=g}
-  const haveSched=d.schedule.length>0;
-  const pl=id=>d.players[id]||null;
+  const week=d.state.week,games={},E=(d.espn&&d.espn.g)||{};
+  const RK={pre_game:0,in_progress:1,complete:2};
+  for(const g of d.schedule){games[g.home]={...g,opp:g.away,home:true};games[g.away]={...g,opp:g.home,home:false}}
+  for(const t in E){const e=E[t],o=games[t];
+    games[t]=o?{...o,opp:o.opp||e.opp,start:e.start,detail:e.detail,period:e.period,clock:e.clock,status:(RK[e.status]||0)>(RK[o.status]||0)?e.status:o.status}:{...e,date:''};}
+  const haveSched=d.schedule.length>0||Object.keys(E).length>0;
+  const INJ=d.projInj||null;
+  const pl=id=>{const p=d.players[id];if(!p)return null;return INJ&&id in INJ&&INJ[id]!==p.inj?{...p,inj:INJ[id]}:p};
+  const kick=g=>{if(g&&g.start){const t=new Date(g.start);if(!isNaN(t))return t.toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'})}return g?gday(g):''};
+  const kickAt=g=>{const t=g&&g.start?Date.parse(g.start):NaN;if(!isNaN(t))return t;const m=/^(\d{4})-(\d\d)-(\d\d)/.exec((g&&g.date)||'');return m?new Date(+m[1],m[2]-1,+m[3],13).getTime():Infinity};
+  const oppTxt=g=>g&&g.opp?(g.home?'vs ':'@ ')+g.opp:'';
+  const proj=d.proj||{},haveProj=Object.keys(proj).length>0;
   const pname=id=>{const p=pl(id);return p?p.n:(isNaN(id)?id+' D/ST':'Player '+id)};
   const done=(id,pt)=>{const p=pl(id);if(!p)return pt>0;const g=games[p.t];if(g)return g.status==='complete';return haveSched};
   const gday=g=>{const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(g.date||'');return m?['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(+m[1],m[2]-1,+m[3]).getDay()]:'Upcoming'};
@@ -268,10 +331,14 @@ function build(d){
   const cell=(m,i,sc)=>{const id=(m.starters||[])[i],pts=+((m.starters_points||[])[i]||0);
     if(!id||id==='0')return{n:'Empty',pos:'',t:'',pts:0,st:'',empty:true};
     const p=pl(id),g=p&&games[p.t];
-    const st=!p?(pts>0?'Final':''):!p.t?'No team':!g?(haveSched?'Bye':''):g.status==='complete'?'Final':g.status==='in_progress'?'Playing':gday(g);
-    const inj=p&&p.inj&&!/^(Final)$/.test(st)?String(p.inj):'';
+    const fin=!p?pts>0:!!g&&g.status==='complete',live=!!g&&g.status==='in_progress',bye=!!p&&!!p.t&&!g&&haveSched;
+    const st=!p?(pts>0?'Final':''):!p.t?'No team':!g?(haveSched?'Bye':''):fin?'Final':live?(g.detail||'Playing'):kick(g);
+    const inj=p&&p.inj&&!fin?String(p.inj):'';
     const sx=(d.stats||{})[id]||null;
-    return{n:short(pname(id)),full:pname(id),pos:p?p.p:'',t:p?p.t||'':'',pts,st,inj,sx,sc:sc||null,line:statLine(sx,p?p.p:(isNaN(id)?'DEF':''))};};
+    const pr=haveProj?projPts(proj[id]||null,sc):null;
+    const pf=!haveProj?null:fin||bye||(p&&!p.t)?pts:live?pts+(pr||0)*(1-played(g)):(pr||0);
+    return{n:short(pname(id)),full:pname(id),pos:p?p.p:'',t:p?p.t||'':'',opp:oppTxt(g),pts,st,inj,sx,sc:sc||null,live,fin,proj:pr,pf,line:statLine(sx,p?p.p:(isNaN(id)?'DEF':''))};};
+  const projSum=(rows,k)=>{if(!haveProj)return null;let t=0;for(const r of rows){const c=r[k];if(c&&!c.empty&&c.pf!=null)t+=c.pf}return t};
   const SL={FLEX:'FLX',SUPER_FLEX:'SF',IDP_FLEX:'IDP',REC_FLEX:'WRT',WRRB_FLEX:'W/R'};
   const out=[];
   for(const L of d.leagues){
@@ -294,11 +361,19 @@ function build(d){
       if(!p.t){res.push({lvl:'hi',slot:sl,n:p.n,why:'has no NFL team'});return}
       if(haveSched&&!g){res.push({lvl:'hi',slot:sl,n:p.n,why:'is on bye ('+p.t+')'});return}
       const inj=p.inj||'';
-      if(/^(Out|IR|Sus|PUP|NA)/i.test(inj))res.push({lvl:'hi',slot:sl,n:p.n,why:'is '+inj});
-      else if(/^Doubt/i.test(inj))res.push({lvl:'mid',slot:sl,n:p.n,why:'is Doubtful'});
-      else if(/^Quest/i.test(inj))res.push({lvl:'lo',slot:sl,n:p.n,why:'is Questionable'});
+      const ex={id,pos:p.p,t:p.t,opp:oppTxt(g),when:kick(g),at:kickAt(g)};
+      if(/^(Out|IR|Sus|PUP|NA)/i.test(inj))res.push({lvl:'hi',slot:sl,n:p.n,why:'is '+inj,...ex});
+      else if(/^Doubt/i.test(inj))res.push({lvl:'mid',slot:sl,n:p.n,why:'is Doubtful',...ex});
+      else if(/^Quest/i.test(inj))res.push({lvl:'lo',slot:sl,n:p.n,why:'is Questionable',...ex});
     });return res};
-    for(const c of check(starters))items.push({lvl:c.lvl,t:c.why==='empty'?'Empty '+c.slot+' spot in your lineup':c.n+' '+c.why+(c.lvl==='lo'?', worth a check before kickoff':c.lvl==='hi'?' and in your lineup':'')});
+    const myCheck=check(starters);
+    for(const c of myCheck)if(c.lvl!=='lo')items.push({lvl:c.lvl,t:c.why==='empty'?'Empty '+c.slot+' spot in your lineup':c.n+' '+c.why+(c.lvl==='hi'?' and in your lineup':'')});
+    /* Questionable watch: your starters and your opponent's whose games haven't started */
+    const watch=myCheck.filter(c=>c.lvl==='lo').map(c=>({...c,mine:true}));
+    {const oM=myM&&L.matchups.find(m=>m.matchup_id===myM.matchup_id&&m.roster_id!==myM.roster_id&&myM.matchup_id!=null);
+     if(oM&&oM.starters&&oM.starters.length){const oR=L.rosters.find(r=>r.roster_id===oM.roster_id);for(const c of check(oM.starters))if(c.lvl==='lo')watch.push({...c,mine:false,team:oR?tname(oR):'Opponent'})}}
+    const nq=watch.filter(w=>w.mine).length;
+    if(nq)items.push({lvl:'lo',t:nq+' of your starters '+(nq===1?'is':'are')+' Questionable, worth a check before kickoff',href:'#watch',ltxt:'See the watch list ›'});
     /* Commissioner check: every team's starters */
     let commish=null;
     const meU=users[d.userId];
@@ -328,6 +403,7 @@ function build(d){
       const oppR=oppM&&L.rosters.find(r=>r.roster_id===oppM.roster_id);
       const lslots=(lg.roster_positions||[]).filter(p=>p!=='BN');
       match={rows:lslots.map((sl,i)=>({sl:SL[sl]||sl,a:cell(myM,i,lg.scoring_settings),b:oppM?cell(oppM,i,lg.scoring_settings):null})),me:{name:tname(mine),pts:+myM.points||0,left:left(myM)},opp:oppM?{name:tname(oppR),rec:rec(oppR.settings.wins,oppR.settings.losses,oppR.settings.ties),pts:+oppM.points||0,left:left(oppM)}:null};
+      match.me.proj=projSum(match.rows,'a');if(match.opp)match.opp.proj=projSum(match.rows,'b');
       if(s.league_average_match){
         const all=L.matchups.map(m=>+m.points||0).sort((a,b)=>b-a);
         const n=all.length;match.medPts=n?(n%2?all[(n-1)/2]:(all[n/2-1]+all[n/2])/2):0;match.medRank=all.indexOf(match.me.pts)+1;match.teams=n;match.anyPts=all.some(v=>v>0);
@@ -347,6 +423,7 @@ function build(d){
         const [ma,mb]=byM[key];if(!ma||!mb)continue;
         const a=sideOf(ma),b=sideOf(mb);
         const rows=(a.known||b.known)?oslots.map((sl,i)=>({sl:SL[sl]||sl,a:a.known?cell(ma,i,lg.scoring_settings):null,b:b.known?cell(mb,i,lg.scoring_settings):null})):[];
+        if(a.known)a.proj=projSum(rows,'a');if(b.known)b.proj=projSum(rows,'b');
         const dd=a.pts-b.pts,fin=a.known&&b.known&&a.left===0&&b.left===0,lead=dd>0?a.name:b.name;
         const tag=fin?(dd===0?'Final: tied':'Final: '+lead+' won by '+f2(Math.abs(dd))):(a.pts===0&&b.pts===0)?'Not started':dd===0?'Tied':lead+' leads by '+f2(Math.abs(dd));
         others.push({a,b,rows,tag});
@@ -390,7 +467,7 @@ function build(d){
       if(settled&&!me.ep)sum+=' All '+pt+' playoff teams are set; only the order is left.';
       else if(settled)sum+=' All '+pt+' playoff spots are already taken.';
     }
-    out.push({id:lg.league_id,name:lg.name,items,match,others,rows,pt,sum,median:!!s.league_average_match,commish,radar,dropping,hasTrend:tr.adds.length>0});
+    out.push({id:lg.league_id,name:lg.name,items,watch,match,others,rows,pt,sum,median:!!s.league_average_match,commish,radar,dropping,hasTrend:tr.adds.length>0});
   }
   const anyLive=d.schedule.some(g=>g.status==='in_progress');
   return {leagues:out,week,anyLive};
@@ -399,16 +476,16 @@ function build(d){
 function pcell(c,side){
   if(!c)return '<div class="pc '+side+'"></div>';
   if(c.empty)return '<div class="pc '+side+' emp"><span class="pn">Empty</span></div>';
-  const info=[c.pos,c.t,c.st].filter(Boolean).join(' · ');
+  const info=[c.pos,[c.t,c.opp].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
   const inj=c.inj?' <i class="inj">'+esc(c.inj.slice(0,c.inj==='IR'?2:1).toUpperCase())+'</i>':'';
   const di=DETAILS.push(c)-1;
-  return '<div class="pc '+side+'" data-d="'+di+'" role="button" tabindex="0" aria-label="'+esc((c.full||c.n)+', '+f2(c.pts)+' points, show stats')+'"><div><span class="pn">'+esc(c.n)+inj+'</span><small>'+esc(info)+'</small>'+(c.line?'<small class="sx">'+esc(c.line)+'</small>':'')+'</div><span class="pp'+(c.st==='Final'||c.st==='Playing'||c.pts?'':' dim')+'">'+f2(c.pts)+'</span></div>';
+  return '<div class="pc '+side+'" data-d="'+di+'" role="button" tabindex="0" aria-label="'+esc((c.full||c.n)+', '+f2(c.pts)+' points, show stats')+'"><div><span class="pn">'+esc(c.n)+inj+'</span><small>'+esc(info)+'</small>'+(c.st?'<small class="wk">'+esc(c.st)+'</small>':'')+(c.line?'<small class="sx">'+esc(c.line)+'</small>':'')+'</div><div class="ppw"><span class="pp'+(c.fin||c.live||c.pts?'':' dim')+'">'+f2(c.pts)+'</span>'+(c.proj!=null?'<small>proj '+f1(c.proj)+'</small>':'')+'</div></div>';
 }
 function lineup(x){
   if(!x.rows||!x.rows.length)return '';
   return '<div class="lu">'+x.rows.map(r=>pcell(r.a,'a')+'<div class="sl">'+esc(r.sl)+'</div>'+pcell(r.b,'b')).join('')+'</div>';
 }
-function sideHtml(t){return '<div class="side"><span class="nm">'+esc(t.name)+'</span><span class="num">'+f2(t.pts)+'</span><small>'+esc(t.rec)+(t.known?' · '+t.left+' still to play':'')+'</small></div>'}
+function sideHtml(t){return '<div class="side"><span class="nm">'+esc(t.name)+'</span><span class="num">'+f2(t.pts)+'</span><small>'+esc(t.rec)+(t.known?' · '+t.left+' still to play':'')+(t.proj!=null&&t.left?' · <span class="pj">proj '+f1(t.proj)+'</span>':'')+'</small></div>'}
 const carPos={};
 function carGo(c){const i=carPos[c.dataset.k]||0;if(c.clientWidth)c.scrollLeft=i*c.clientWidth}
 function wireCars(){
@@ -445,7 +522,16 @@ function render(m,d,failed){
   const order={hi:0,mid:1,lo:2};
   all.sort((a,b)=>order[a.lvl]-order[b.lvl]);
   $('inbox').innerHTML=(all.length?all:m.leagues.map(L=>({lvl:'ok',t:'Lineup looks good',L}))).map(i=>
-    '<li class="'+i.lvl+'"><span class="dot"></span><div><b>'+esc(i.t)+'</b><small>'+esc(i.L.name)+'</small>'+(i.lvl==='ok'?'':'<br><a href="'+sleeperLink(i.L.id)+'" target="_blank" rel="noopener">Fix in Sleeper ›</a>')+'</div></li>').join('');
+    '<li class="'+i.lvl+'"><span class="dot"></span><div><b>'+esc(i.t)+'</b><small>'+esc(i.L.name)+'</small>'+(i.lvl==='ok'?'':'<br>'+(i.href?'<a href="'+esc(i.href)+'">'+esc(i.ltxt)+'</a>':'<a href="'+sleeperLink(i.L.id)+'" target="_blank" rel="noopener">Fix in Sleeper ›</a>'))+'</div></li>').join('');
+  /* Questionable watch */
+  const wl=m.leagues.flatMap(L=>(L.watch||[]).map(w=>({...w,L}))).sort((a,b)=>a.at-b.at||a.n.localeCompare(b.n));
+  $('watch').hidden=!m.leagues.length;
+  {const row=w=>'<li><span><b>'+esc(w.n)+'</b><small>'+esc([w.pos,[w.t,w.opp].filter(Boolean).join(' ')].filter(Boolean).join(' · '))+'</small><small>'+esc((w.mine?'Your '+w.slot:w.team+'\'s '+w.slot)+' · '+w.L.name)+'</small></span><span class="kt">'+esc(w.when||'')+'</span></li>';
+   const mine=wl.filter(w=>w.mine),opp=wl.filter(w=>!w.mine);
+   const line=wl.length?(mine.length?mine.length+' of yours':'None of yours')+' · '+opp.length+' on your opponents\' side':'No Questionable starters left to play this week';
+   const body=wl.length?(mine.length?'<p class="lbl">Your starters</p><ul class="rl">'+mine.map(row).join('')+'</ul>':'')+(opp.length?'<p class="lbl">Your opponents\' starters</p><ul class="rl">'+opp.map(row).join('')+'</ul>':'')+'<p class="note">Teams post their inactives about 90 minutes before kickoff. Players drop off this list once their game starts.</p>'
+     :'<p class="note">None of your starters, or your opponents\', is listed as Questionable for a game that hasn\'t started.</p>';
+   $('qwatch').innerHTML=card('qwatch','Before kickoff',line,mine.length?'bad':'',body,null,true);}
   /* Commissioner check */
   const cl=m.leagues.filter(L=>L.commish);
   $('cwrap').hidden=!cl.length;
@@ -454,7 +540,7 @@ function render(m,d,failed){
     const head=bad.length?bad.length+(bad.length===1?' lineup needs a look':' lineups need a look'):'All '+L.commish.length+' lineups are set';
     const fmt=i=>i.why==='empty'?'Empty '+i.slot+' spot':i.slot+' '+i.n+' '+i.why;
     const body=(bad.length?'<ul class="cl">'+bad.map(t=>'<li><b>'+esc(t.team)+'</b> <small>'+esc(t.mgr)+(t.me?' (you)':'')+'</small>'+t.issues.filter(i=>i.lvl!=='lo').map(i=>'<span class="iss">'+esc(fmt(i))+'</span>').join('')+'</li>').join('')+'</ul>':'<p class="note">No starter in any lineup is listed as out, on IR, doubtful or on bye, and no spots are empty.</p>')+
-      (q.length?'<details class="sub" data-k="q'+esc(L.id)+'"'+(openState['q'+L.id]?' open':'')+'><summary>'+q.length+' Questionable starter'+(q.length===1?'':'s')+' to keep an eye on</summary><ul class="cl">'+q.map(i=>'<li>'+esc(i.n)+' <small>'+esc(i.slot+' · '+i.team)+'</small></li>').join('')+'</ul></details>':'');
+      (q.length?'<details class="sub" data-k="q'+esc(L.id)+'"'+(openState['q'+L.id]?' open':'')+'><summary>'+q.length+' Questionable starter'+(q.length===1?'':'s')+' to keep an eye on</summary><ul class="cl">'+q.map(i=>'<li>'+esc(i.n)+' <small>'+esc([i.slot,i.team,i.when].filter(Boolean).join(' · '))+'</small></li>').join('')+'</ul></details>':'');
     return card('c'+L.id,L.name,head,bad.length?'bad':'good',body,L.id,bad.length>0);
   }).join('');
   /* Matchups */
@@ -467,13 +553,15 @@ function render(m,d,failed){
       if(fin){tag=dd>0?'Final: won':dd<0?'Final: lost':'Final: tied';cls=dd>0?'w':dd<0?'l':''}
       else if(x.me.pts===0&&x.opp.pts===0)tag='Not started';
       else{tag=dd>0?'Winning by '+f2(dd):dd<0?'Losing by '+f2(-dd):'Tied';cls=dd>0?'w':dd<0?'l':''}}
-    const side=(t,me)=>'<div class="side"><span class="nm'+(me?' me':'')+'">'+esc(t.name)+'</span><span class="num">'+f2(t.pts)+'</span><small>'+(t.rec?esc(t.rec)+' · ':'')+t.left+' still to play</small></div>';
+    const side=(t,me)=>'<div class="side"><span class="nm'+(me?' me':'')+'">'+esc(t.name)+'</span><span class="num">'+f2(t.pts)+'</span><small>'+(t.rec?esc(t.rec)+' · ':'')+t.left+' still to play'+(t.proj!=null&&t.left?' · <span class="pj">proj '+f1(t.proj)+'</span>':'')+'</small></div>';
+    let ptag='';
+    if(x.opp&&x.me.proj!=null&&x.opp.proj!=null&&(x.me.left||x.opp.left)){const pd=x.me.proj-x.opp.proj;ptag='<span class="tag pj">'+(Math.abs(pd)<0.05?'Projected: tie':'Projected: '+(pd>0?'win':'lose')+' by '+f1(Math.abs(pd)))+'</span>'}
     let med='';
     if(L.median){const dm=x.me.pts-x.medPts,fin=x.me.left===0&&x.opp&&x.opp.left===0;
       const mt=!x.anyPts?'Not started':fin?(dm>0?'Final: won':dm<0?'Final: lost':'Final: tied'):(dm>0?'Above by '+f2(dm):dm<0?'Below by '+f2(-dm):'Even');
       med='<div class="side med"><span class="nm">League median</span><span class="num">'+f2(x.medPts)+'</span><small>'+esc(mt)+' · you rank '+x.medRank+' of '+x.teams+' so far · top half gets a win</small></div>';}
     const line=x.opp?f2(x.me.pts)+' to '+f2(x.opp.pts)+' vs '+x.opp.name+' · '+tag:tag;
-    return card('m'+L.id,L.name,line,cls,side(x.me,true)+(x.opp?side(x.opp,false):'')+'<span class="tag '+cls+'">'+esc(tag)+'</span>'+med+lineup(x),L.id,true);
+    return card('m'+L.id,L.name,line,cls,side(x.me,true)+(x.opp?side(x.opp,false):'')+'<span class="tag '+cls+'">'+esc(tag)+'</span>'+ptag+med+lineup(x),L.id,true);
   }).join('');
   /* Around the league */
   const ol=m.leagues.filter(L=>L.others&&L.others.length);
@@ -525,7 +613,7 @@ async function refresh(){
 }
 $('refresh').addEventListener('click',refresh);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh()});
-window.__ff={build,expandSnap,SNAP};
+window.__ff={build,render,expandSnap,SNAP};
 refresh();
 }
 </script>
