@@ -66,6 +66,8 @@ details.card{align-self:start}
 .lu>div.pc.lv{background:color-mix(in srgb,var(--ink) 7%,transparent);border-radius:10px;padding-left:8px;padding-right:8px}
 .pc>div{min-width:0}
 .pc>div:first-child{flex:1 1 auto}
+.pc{flex-wrap:wrap;row-gap:0}
+.pc>.pb{flex:1 0 100%;order:3}
 .pn{display:block;font-weight:600;font-size:14px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pc small{display:block;color:var(--mut);font-size:12px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pp{font:700 18px "Barlow Condensed",sans-serif;flex:none}
@@ -326,8 +328,8 @@ function field(x,team,pos){
 }
 /* ESPN's full-size logo, with a small copy from ESPN's image resizer tried first to keep the page light on a phone. */
 function smallLogo(u){const m=/^https:\/\/a\.espncdn\.com(\/i\/teamlogos\/nfl\/500\/[a-z]+\.png)$/i.exec(u);return m?'https://a.espncdn.com/combiner/i?img='+m[1]+'&h=48&w=48':u}
-function fieldHtml(f){
-  if(!f)return'';const a=f.us?0:f.y,w=f.us?f.y:100-f.y;
+function fieldHtml(f,live){
+  if(!f)return live?'<div class="fld" role="img" aria-label="Between possessions"></div>':'';const a=f.us?0:f.y,w=f.us?f.y:100-f.y;
   const lab=f.poss+' ball, '+f.txt+(f.rzAny?', red zone':'');
   return'<div class="fld'+(f.us?' us':'')+(f.rz?' rzn':'')+'" role="img" aria-label="'+esc(lab)+'"><b style="left:'+a+'%;width:'+w+'%"></b>'+(f.logo?'<i class="lg" style="left:'+f.y+'%"><img src="'+esc(smallLogo(f.logo))+'"'+(smallLogo(f.logo)!==f.logo?' data-o="'+esc(f.logo)+'"':'')+' alt="" decoding="async" onerror="if(this.dataset.o){this.src=this.dataset.o;this.dataset.o=\'\'}else{this.parentNode.className=\'\';this.remove()}"></i>':'<i style="left:'+f.y+'%"></i>')+'</div><small class="fs">'+esc((f.logo?'':f.poss+' ball · ')+f.txt)+'</small>'
 }
@@ -525,7 +527,7 @@ function pcell(c,side){
   const info=[c.pos,[c.t,c.opp].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
   const inj=c.inj?' <i class="inj">'+esc(c.inj.slice(0,c.inj==='IR'?2:1).toUpperCase())+'</i>':'';
   const di=DETAILS.push(c)-1;
-  return '<div class="pc '+side+(c.live?' lv':'')+'" data-d="'+di+'" role="button" tabindex="0" aria-label="'+esc((c.full||c.n)+', '+f2(c.pts)+' points, show stats')+'"><div><span class="pn">'+esc(c.n)+inj+'</span><small>'+esc(info)+'</small>'+(c.st?'<small class="wk">'+esc(c.st)+(c.fld&&c.fld.rz?'<span class="rz">RZ</span>':'')+'</small>':'')+fieldHtml(c.fld)+(c.line?'<small class="sx">'+esc(c.line)+'</small>':'')+'</div><div class="ppw"><span class="pp'+(c.fin||c.live||c.pts?'':' dim')+'">'+f2(c.pts)+'</span>'+(c.proj!=null&&!c.fin?'<small>proj '+f1(c.live?c.pf:c.proj)+'</small>':'')+'</div></div>';
+  return '<div class="pc '+side+(c.live?' lv':'')+'" data-d="'+di+'" role="button" tabindex="0" aria-label="'+esc((c.full||c.n)+', '+f2(c.pts)+' points, show stats')+'"><div><span class="pn">'+esc(c.n)+inj+'</span><small>'+esc(info)+'</small>'+(c.st?'<small class="wk">'+esc(c.st)+(c.fld&&c.fld.rz?'<span class="rz">RZ</span>':'')+'</small>':'')+'</div><div class="ppw"><span class="pp'+(c.fin||c.live||c.pts?'':' dim')+'">'+f2(c.pts)+'</span>'+(c.proj!=null&&!c.fin?'<small>proj '+f1(c.live?c.pf:c.proj)+'</small>':'')+'</div>'+(c.live||c.line?'<div class="pb">'+(c.live?fieldHtml(c.fld,true):'')+(c.line?'<small class="sx">'+esc(c.line)+'</small>':'')+'</div>':'')+'</div>';
 }
 function lineup(x){
   if(!x.rows||!x.rows.length)return '';
