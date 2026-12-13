@@ -64,11 +64,12 @@ details.card{align-self:start}
 .pc{display:flex;justify-content:space-between;gap:6px;align-items:center}
 .pc.b{flex-direction:row-reverse;text-align:right}
 .pc>div{min-width:0}
+.pc>div:first-child{flex:1 1 auto}
 .pn{display:block;font-weight:600;font-size:14px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pc small{display:block;color:var(--mut);font-size:12px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pp{font:700 18px "Barlow Condensed",sans-serif;flex:none}
 .pp.dim{color:var(--mut)}
-.ppw{flex:none;text-align:right}.pc.b .ppw{text-align:left}
+.ppw{flex:none;min-width:52px;text-align:right}.pc.b .ppw{text-align:left}
 .ppw small{font-size:11px}
 .pc small.wk{color:var(--ink);opacity:.75}
 .rz{display:inline-block;margin-left:5px;padding:0 4px;border-radius:4px;background:var(--acc);color:#fff;font:700 10px/14px system-ui,sans-serif;vertical-align:1px}
