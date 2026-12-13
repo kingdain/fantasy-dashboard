@@ -471,8 +471,8 @@ function build(d){
     }
     out.push({id:lg.league_id,name:lg.name,items,watch,match,others,rows,pt,sum,median:!!s.league_average_match,commish,radar,dropping,hasTrend:tr.adds.length>0});
   }
-  const anyLive=d.schedule.some(g=>g.status==='in_progress');
-  return {leagues:out,week,anyLive};
+  const anyLive=Object.values(games).some(g=>g.status==='in_progress');
+  return {leagues:out,week,anyLive,noClock:anyLive&&!Object.keys(E).length};
 }
 
 function pcell(c,side){
@@ -597,8 +597,8 @@ function render(m,d,failed){
   }).join('');
   const t=new Date(d.fetchedAt).toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'});
   const tt=new Date(d.fetchedAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'});
-  $('when').textContent=d.live?(failed?'Couldn\'t reach Sleeper just now · showing data from '+tt+' · trying again every minute':'Live from Sleeper · updated '+tt+' · refreshes every minute'):'Saved snapshot from '+t+' · not live, this page couldn\'t reach Sleeper';
-  $('when').className=d.live&&!failed?'':'stale';
+  $('when').textContent=d.live?(failed?'Couldn\'t reach Sleeper just now · showing data from '+tt+' · trying again every minute':'Live from Sleeper · updated '+tt+' · refreshes every minute'+(m.noClock?' · game clock didn\'t load, so live projections assume half of each game is left':'')):'Saved snapshot from '+t+' · not live, this page couldn\'t reach Sleeper';
+  $('when').className=d.live&&!failed&&!m.noClock?'':'stale';
 }
 document.addEventListener('toggle',e=>{const el=e.target;if(!el.matches||!el.matches('details[data-k]'))return;openState[el.dataset.k]=el.open;try{localStorage.setItem(OPEN_KEY,JSON.stringify(openState))}catch(x){}if(el.open)el.querySelectorAll('.car').forEach(carGo)},true);
 
