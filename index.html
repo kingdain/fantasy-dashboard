@@ -295,7 +295,7 @@ let DETAILS=[];
 function showPlayer(c){
   const info=[c.pos,[c.t,c.opp].filter(Boolean).join(' '),c.st].filter(Boolean).join(' · ');
   let h='<h3 id="pdn">'+esc(c.full||c.n)+'</h3><p class="pdm">'+esc(info)+'</p><p class="pdt">'+f2(c.pts)+' pts</p>';
-  if(c.proj!=null)h+='<p class="note" style="margin:-4px 0 10px">Sleeper projects '+f2(c.proj)+' pts in this league\'s scoring.</p>';
+  if(c.proj!=null)h+='<p class="note" style="margin:-4px 0 10px">'+(c.live?'Live projection '+f2(c.pf)+' pts: '+f2(c.pts)+' so far, plus the part of the '+f2(c.proj)+'-point pregame projection that matches the time left in the game.':c.fin?'Pregame projection was '+f2(c.proj)+' pts.':'Sleeper projects '+f2(c.proj)+' pts in this league\'s scoring.')+'</p>';
   const bd=breakdown(c.sx,c.sc);
   if(!c.sx)h+='<p class="note">No stats yet. They show once this player\'s game starts.</p>';
   else{
@@ -481,7 +481,7 @@ function pcell(c,side){
   const info=[c.pos,[c.t,c.opp].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
   const inj=c.inj?' <i class="inj">'+esc(c.inj.slice(0,c.inj==='IR'?2:1).toUpperCase())+'</i>':'';
   const di=DETAILS.push(c)-1;
-  return '<div class="pc '+side+'" data-d="'+di+'" role="button" tabindex="0" aria-label="'+esc((c.full||c.n)+', '+f2(c.pts)+' points, show stats')+'"><div><span class="pn">'+esc(c.n)+inj+'</span><small>'+esc(info)+'</small>'+(c.st?'<small class="wk">'+esc(c.st)+'</small>':'')+(c.line?'<small class="sx">'+esc(c.line)+'</small>':'')+'</div><div class="ppw"><span class="pp'+(c.fin||c.live||c.pts?'':' dim')+'">'+f2(c.pts)+'</span>'+(c.proj!=null?'<small>proj '+f1(c.proj)+'</small>':'')+'</div></div>';
+  return '<div class="pc '+side+'" data-d="'+di+'" role="button" tabindex="0" aria-label="'+esc((c.full||c.n)+', '+f2(c.pts)+' points, show stats')+'"><div><span class="pn">'+esc(c.n)+inj+'</span><small>'+esc(info)+'</small>'+(c.st?'<small class="wk">'+esc(c.st)+'</small>':'')+(c.line?'<small class="sx">'+esc(c.line)+'</small>':'')+'</div><div class="ppw"><span class="pp'+(c.fin||c.live||c.pts?'':' dim')+'">'+f2(c.pts)+'</span>'+(c.proj!=null&&!c.fin?'<small>proj '+f1(c.live?c.pf:c.proj)+'</small>':'')+'</div></div>';
 }
 function lineup(x){
   if(!x.rows||!x.rows.length)return '';
